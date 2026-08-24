@@ -177,30 +177,31 @@
                         });
                 }
 
-                /* phylotree formats the scale bar with a hardcoded d3 ".2f", so a branch of
-                   five mutations is labelled "5.00". There is no option for it -- but
-                   draw_scale_bar is a d3 axis built during render() and not consumed until
-                   show(), so it can be re-pointed in between.
+                /* phylotree labels the scale bar with a hardcoded d3 ".2f", so a branch of
+                   five mutations reads "5.00", and there is no option for it. Re-pointing the
+                   axis' tickFormat before show() does not survive -- phylotree rebuilds the
+                   axis while rendering -- so the labels are corrected on the DOM afterwards.
 
-                   Branch lengths here are counts of mutations, so every tick that means
-                   anything is a whole number. Rounding the labels alone would not be enough:
-                   d3 picks the tick *values*, and on a short tree it chooses halves, which
-                   would render as "1, 1, 2, 2". The values have to be integers too. */
-                function integerScaleBar(rendered) {
-                    var axis = rendered.draw_scale_bar;
-                    if (!axis) { return; }                       // radial with scaling off
-                    axis.tickFormat(function (d) {
-                        return d === 0 ? "" : String(Math.round(d));
+                   Branch lengths here are counts of mutations, so a fractional tick is not a
+                   quantity that can exist. Relabelling alone is not enough: d3 chooses the
+                   tick *values*, and on a short tree it picks halves, which would render as
+                   "1, 1, 2, 2". Those ticks are dropped rather than rounded. */
+                function integerScaleBar() {
+                    var bar = host.querySelector(".tree-scale-bar");
+                    if (!bar) { return; }                    // radial: no scale bar drawn
+                    Array.prototype.forEach.call(bar.querySelectorAll("g.tick"), function (tick) {
+                        var text = tick.querySelector("text");
+                        if (!text) { return; }
+                        var label = text.textContent.trim();
+                        if (!label) { return; }              // the origin tick, left unlabelled
+                        var value = parseFloat(label);
+                        if (!isFinite(value)) { return; }
+                        if (Math.abs(value - Math.round(value)) > 1e-9) {
+                            tick.parentNode.removeChild(tick);
+                        } else {
+                            text.textContent = String(Math.round(value));
+                        }
                     });
-                    if (typeof axis.scale !== "function") { return; }
-                    var domain = axis.scale().domain();
-                    var max = Math.round(domain[domain.length - 1]);
-                    if (!(max > 0)) { return; }                  // a tree with no mutations
-                    var step = Math.max(1, Math.ceil(max / 8));
-                    var values = [];
-                    for (var v = step; v <= max; v += step) { values.push(v); }
-                    if (!values.length) { values = [max]; }
-                    axis.tickValues(values);
                 }
 
                 function applyZoom() {
@@ -248,8 +249,8 @@
                             }
                         }
                     });
-                    integerScaleBar(rendered);
                     host.appendChild(rendered.show());
+                    integerScaleBar();
 
                     /* phylotree does not resize the <svg> to the layout it just produced, so
                        at a fixed step the tree overflows and is clipped. Measure what was
