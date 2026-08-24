@@ -171,6 +171,30 @@ class ExamplePageTestCase(TestCase):
         self.assertEqual(1, payload["count"])
         self.assertEqual("SNP", payload["mutations"][0]["type"])
 
+    def test_terminal_branch_with_a_hyphenated_label_resolves(self):
+        """A tip is named after its sample, and a sample imported from a filename that is not
+        A-F-I-R takes that filename as its label -- so real tips are called things like
+        "Ara-1_500gen_762B" and "Ara+1_2K". The branch URL once accepted only
+        [A-Za-z0-9_]+, which 404'd every terminal branch on such an experiment while the
+        internal ones (n1, n2, ...) kept working -- and a 404 returns HTML, so the page
+        reported the generic "Could not load this branch" rather than anything diagnostic.
+        """
+        from aledb_experiment.models import Isolate
+
+        isolate = Isolate.objects.filter(
+            flask__ale_id__ale_experiment=self.experiment).order_by("id").first()
+        isolate.description = "Ara-1_500gen_762B"
+        isolate.save()
+
+        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        self.assertIn("Ara-1_500gen_762B", tree.taxon_key,
+                      "the hyphen must survive into the tree, being legal in Newick")
+
+        response = self.client.get("/phylogeny/branch/Ara-1_500gen_762B",
+                                   {"ale_experiment_id": self.experiment.ale_id})
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("Ara-1_500gen_762B", response.json()["label"])
+
     def test_branch_endpoint_without_a_tree_is_a_404_not_a_500(self):
         response = self.client.get("/phylogeny/branch/n1",
                                    {"ale_experiment_id": self.experiment.ale_id})

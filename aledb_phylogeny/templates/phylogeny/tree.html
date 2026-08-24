@@ -16,8 +16,15 @@
         #phylo-tree { overflow: auto; max-height: 72vh; border: 1px solid #ddd;
                       background: #fff; resize: vertical; }
         #phylo-toolbar { margin-bottom: 8px; }
-        #phylo-toolbar .btn { margin-right: 4px; }
-        #phylo-toolbar .phylo-hint { margin-right: 10px; }
+        /* Two rows, Zoom lowest so it sits against the panel it acts on. */
+        .phylo-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+        .phylo-row:last-child { margin-bottom: 4px; }
+        .phylo-row-label { width: 46px; margin: 0; font-weight: bold; color: #555;
+                           font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+        .phylo-row .btn { margin: 0; }
+        #phylo-zoom-slider { width: 150px; margin: 0 4px; }
+        #phylo-zoom-input { width: 72px; }
+        #phylo-toolbar .phylo-hint { margin-right: 8px; }
         #phylo-panel { flex: 0 0 340px; border-left: 1px solid #ddd; padding-left: 15px;
                        max-height: 72vh; overflow-y: auto; }
         #phylo-panel h4 { margin-top: 0; }
@@ -32,6 +39,7 @@
            branch beside a two-hundred-step one thickens both equally and the short branch
            stays swallowed by its own line. */
         #phylo-tree path.branch,
+        #phylo-tree .node circle, #phylo-tree .node ellipse, #phylo-tree .node rect,
         #phylo-tree .tree-scale-bar line,
         #phylo-tree .tree-scale-bar path { vector-effect: non-scaling-stroke; }
 
@@ -107,35 +115,39 @@
             <div id="phylo-wrap">
                 <div id="phylo-view">
                     <div id="phylo-toolbar">
-                        <div class="btn-group">
-                            <button type="button" class="btn btn-default btn-sm"
-                                    id="phylo-zoom-out" title="Zoom out">&minus;</button>
-                            <button type="button" class="btn btn-default btn-sm"
-                                    id="phylo-zoom-in" title="Zoom in">+</button>
+                        <div class="phylo-row">
+                            <label class="phylo-row-label">View</label>
+                            <select id="phylo-layout" class="input-sm">
+                                <option value="rectangular">Rectangular</option>
+                                <option value="radial">Radial</option>
+                            </select>
+                            <select id="phylo-lengths" class="input-sm"
+                                    title="Equal lengths make a short branch as visible as a long one">
+                                <option value="scaled">Branch length = mutations</option>
+                                <option value="equal">Equal branch lengths</option>
+                            </select>
+                            <label style="font-weight: normal; margin-left: 4px;">
+                                <input type="checkbox" id="phylo-align"> Align tips
+                            </label>
                         </div>
-                        <input type="range" id="phylo-zoom-slider" min="0" max="1000" value="0"
-                               title="Zoom"
-                               style="width: 130px; vertical-align: middle; margin: 0 6px;">
-                        <input type="number" id="phylo-zoom-input" class="input-sm"
-                               min="20" max="1600" step="10" title="Zoom percent"
-                               style="width: 72px; vertical-align: middle;">
-                        <span class="phylo-hint">%</span>
-                        <button type="button" class="btn btn-default btn-sm"
-                                id="phylo-zoom-reset">Actual size</button>
-                        <button type="button" class="btn btn-default btn-sm"
-                                id="phylo-zoom-fit">Fit width</button>
-                        <select id="phylo-layout" class="input-sm">
-                            <option value="rectangular">Rectangular</option>
-                            <option value="radial">Radial</option>
-                        </select>
-                        <select id="phylo-lengths" class="input-sm"
-                                title="Equal lengths make a short branch as visible as a long one">
-                            <option value="scaled">Branch length = mutations</option>
-                            <option value="equal">Equal branch lengths</option>
-                        </select>
-                        <label style="font-weight: normal; margin-left: 10px;">
-                            <input type="checkbox" id="phylo-align"> Align tips
-                        </label>
+                        <div class="phylo-row">
+                            <label class="phylo-row-label">Zoom</label>
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-default btn-sm"
+                                        id="phylo-zoom-out" title="Zoom out">&minus;</button>
+                                <button type="button" class="btn btn-default btn-sm"
+                                        id="phylo-zoom-in" title="Zoom in">+</button>
+                            </div>
+                            <input type="range" id="phylo-zoom-slider" min="0" max="1000" value="0"
+                                   title="Zoom">
+                            <input type="number" id="phylo-zoom-input" class="input-sm"
+                                   min="20" max="1600" step="10" title="Zoom percent">
+                            <span class="phylo-hint">%</span>
+                            <button type="button" class="btn btn-default btn-sm"
+                                    id="phylo-zoom-reset">Actual size</button>
+                            <button type="button" class="btn btn-default btn-sm"
+                                    id="phylo-zoom-fit">Fit width</button>
+                        </div>
                     </div>
                     <div id="phylo-tree"></div>
                 </div>
@@ -262,6 +274,17 @@
                     if (!svg || !natural) { return; }
                     svg.setAttribute("width", Math.round(natural[0] * zoom));
                     svg.setAttribute("height", Math.round(natural[1] * zoom));
+                    /* Node markers are drawn with a radius in user units, so they swell with
+                       the view exactly as the strokes did. non-scaling-stroke fixes the
+                       outline but not the radius, so counter-scale it: r / zoom keeps the
+                       painted dot the same size on screen at every magnification. */
+                    Array.prototype.forEach.call(host.querySelectorAll("circle"), function (c) {
+                        if (!c.hasAttribute("data-base-r")) {
+                            c.setAttribute("data-base-r", c.getAttribute("r") || 3);
+                        }
+                        c.setAttribute("r", Number(c.getAttribute("data-base-r")) / zoom);
+                    });
+
                     slider.value = zoomToSlider(zoom);
                     // Never rewrite the box while it is being typed into -- doing so would
                     // reformat "15" into "20" mid-keystroke, before the value is committed.
@@ -275,14 +298,23 @@
 
                     var radial = document.getElementById("phylo-layout").value === "radial";
                     var align = document.getElementById("phylo-align").checked;
-                    /* `scaling: false` draws a cladogram -- every branch the same length. On a
-                       tree like LTEE Ara-1, where one lineage carries hundreds of mutations and
-                       a neighbouring branch carries one, proportional lengths make the short
-                       branches unreadable at any zoom. This is the honest way out: the topology
-                       is exact, the lengths simply stop being to scale (and the scale bar is
-                       withdrawn with them, rather than left implying a scale that is gone). */
+                    /* Equal branch lengths, for trees where one lineage carries hundreds of
+                       mutations and its neighbour carries one -- proportionally, the short
+                       branches are unreadable at any zoom.
+
+                       This rewrites every length in the Newick to 1 and lays the tree out
+                       normally, rather than using phylotree's own `scaling: false`. That
+                       option spaces by depth with a fixed step per level and ignores the
+                       width it was given: on a 51-sample ladder it produced a tree 60646px
+                       wide, which once fitted to the panel collapsed to a sliver with every
+                       label on top of the next. All-ones is the same idea without the quirk
+                       -- measured 1350px against 60646px for the same tree.
+
+                       Names cannot contain a colon (the tree builder strips Newick's
+                       metacharacters), so matching ":<number>" is unambiguous. */
                     var scaled = document.getElementById("phylo-lengths").value === "scaled";
-                    var tree = new phylotree.phylotree(newick);
+                    var source = scaled ? newick : newick.replace(/:\d+(?:\.\d+)?/g, ":1");
+                    var tree = new phylotree.phylotree(source);
                     var tips = tree.getTips().length;
                     var rendered = tree.render({
                         container: "#phylo-tree",
@@ -299,7 +331,10 @@
                         collapsible: true,
                         "is-radial": radial,
                         "align-tips": align,
-                        scaling: scaled,
+                        // Always laid out proportionally; "equal" is expressed in the Newick
+                        // above. The scale bar is withdrawn when the lengths are no longer
+                        // mutation counts, rather than left implying a scale that is gone.
+                        scaling: true,
                         "show-scale": !radial && scaled,
                         "internal-names": false,
                         "left-right-spacing": radial ? "fit-to-size" : "fixed-step",
