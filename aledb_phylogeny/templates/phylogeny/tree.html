@@ -130,6 +130,10 @@
 
                 var natural = null;   // [width, height] of the laid-out tree
                 var zoom = 1;
+                /* "Fit width" is a mode, not a one-off. The container is user-resizable, so a
+                   fit that is not re-applied on resize goes stale the moment the box is
+                   dragged -- which reads as the tree being clipped by its own frame. */
+                var fitMode = false;
                 /* The selected branch is remembered by NAME, not by element. Changing layout
                    or tip alignment re-renders the tree and throws every path away, so an
                    element reference would leave the highlight lost while the panel still
@@ -171,6 +175,32 @@
                         .catch(function () {
                             panel.innerHTML = "<p>Could not load this branch.</p>";
                         });
+                }
+
+                /* phylotree formats the scale bar with a hardcoded d3 ".2f", so a branch of
+                   five mutations is labelled "5.00". There is no option for it -- but
+                   draw_scale_bar is a d3 axis built during render() and not consumed until
+                   show(), so it can be re-pointed in between.
+
+                   Branch lengths here are counts of mutations, so every tick that means
+                   anything is a whole number. Rounding the labels alone would not be enough:
+                   d3 picks the tick *values*, and on a short tree it chooses halves, which
+                   would render as "1, 1, 2, 2". The values have to be integers too. */
+                function integerScaleBar(rendered) {
+                    var axis = rendered.draw_scale_bar;
+                    if (!axis) { return; }                       // radial with scaling off
+                    axis.tickFormat(function (d) {
+                        return d === 0 ? "" : String(Math.round(d));
+                    });
+                    if (typeof axis.scale !== "function") { return; }
+                    var domain = axis.scale().domain();
+                    var max = Math.round(domain[domain.length - 1]);
+                    if (!(max > 0)) { return; }                  // a tree with no mutations
+                    var step = Math.max(1, Math.ceil(max / 8));
+                    var values = [];
+                    for (var v = step; v <= max; v += step) { values.push(v); }
+                    if (!values.length) { values = [max]; }
+                    axis.tickValues(values);
                 }
 
                 function applyZoom() {
@@ -218,6 +248,7 @@
                             }
                         }
                     });
+                    integerScaleBar(rendered);
                     host.appendChild(rendered.show());
 
                     /* phylotree does not resize the <svg> to the layout it just produced, so
@@ -225,15 +256,21 @@
                        actually drawn, give the SVG a viewBox of that, and from then on zoom is
                        just width/height -- which keeps the scrollbars honest. */
                     var svg = host.querySelector("svg");
-                    var group = svg.querySelector("g");
-                    var box = group.getBBox();
+                    /* Measure the SVG, NOT its container group. A group's getBBox() is in that
+                       group's own coordinate system, before its own transform is applied, and
+                       phylotree translates the container -- by ~14px laid out rectangularly,
+                       but ~94px radially. Using the group's box therefore produced a viewBox
+                       that barely overlapped the drawn content, which cropped the rectangular
+                       tree slightly and made the radial one vanish outright. svg.getBBox() is
+                       in the SVG's user space and covers the scale bar too. */
+                    var box = svg.getBBox();
                     var pad = 12;
                     var x = Math.floor(box.x - pad), y = Math.floor(box.y - pad);
                     var w = Math.ceil(box.width + pad * 2), h = Math.ceil(box.height + pad * 2);
                     svg.setAttribute("viewBox", x + " " + y + " " + w + " " + h);
                     svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
                     natural = [w, h];
-                    applyZoom();
+                    if (fitMode) { fitWidth(); } else { applyZoom(); }
                     highlight();   // survive a layout change
 
                     /* phylotree writes the width again after render returns, so re-assert ours
@@ -247,16 +284,37 @@
                     applyZoom();
                 }
 
-                document.getElementById("phylo-zoom-in")
-                        .addEventListener("click", function () { setZoom(zoom * 1.25); });
-                document.getElementById("phylo-zoom-out")
-                        .addEventListener("click", function () { setZoom(zoom / 1.25); });
-                document.getElementById("phylo-zoom-reset")
-                        .addEventListener("click", function () { setZoom(1); });
-                document.getElementById("phylo-zoom-fit")
-                        .addEventListener("click", function () {
-                            if (natural) { setZoom((host.clientWidth - 20) / natural[0]); }
-                        });
+                function fitWidth() {
+                    if (!natural) { return; }
+                    // clientWidth already excludes a vertical scrollbar, so this cannot
+                    // oscillate between fitting and overflowing.
+                    setZoom(Math.max(0.2, (host.clientWidth - 4) / natural[0]));
+                }
+
+                document.getElementById("phylo-zoom-in").addEventListener("click", function () {
+                    fitMode = false; setZoom(zoom * 1.25);
+                });
+                document.getElementById("phylo-zoom-out").addEventListener("click", function () {
+                    fitMode = false; setZoom(zoom / 1.25);
+                });
+                document.getElementById("phylo-zoom-reset").addEventListener("click", function () {
+                    fitMode = false; setZoom(1);
+                });
+                document.getElementById("phylo-zoom-fit").addEventListener("click", function () {
+                    fitMode = true; fitWidth();
+                });
+
+                /* Re-fit when the box is resized (it is `resize: vertical`, and the sidebar
+                   collapse changes its width too). Guarded on clientWidth actually changing,
+                   so setting the SVG width from inside the callback cannot feed back. */
+                var lastWidth = 0;
+                function onResize() {
+                    if (host.clientWidth === lastWidth) { return; }
+                    lastWidth = host.clientWidth;
+                    if (fitMode) { fitWidth(); }
+                }
+                if (window.ResizeObserver) { new ResizeObserver(onResize).observe(host); }
+                window.addEventListener("resize", onResize);
                 document.getElementById("phylo-layout")
                         .addEventListener("change", draw);
                 document.getElementById("phylo-align")
