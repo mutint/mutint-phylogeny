@@ -198,6 +198,9 @@
                            Scrolling is the container's, zooming is the buttons'. */
                         zoom: false,
                         brush: false,
+                        /* Kept on: the right-click menu (collapse a clade, reroot here) costs
+                           nothing in gestures, unlike zoom and brush. */
+                        collapsible: true,
                         "is-radial": radial,
                         "align-tips": align,
                         "show-scale": !radial,
@@ -232,6 +235,11 @@
                     natural = [w, h];
                     applyZoom();
                     highlight();   // survive a layout change
+
+                    /* phylotree touches the width once more after render returns, which would
+                       leave the initial view a pixel or two off the "100%" the label claims.
+                       Re-assert ours on the next frame. */
+                    window.requestAnimationFrame(applyZoom);
                 }
 
                 function setZoom(value) {
