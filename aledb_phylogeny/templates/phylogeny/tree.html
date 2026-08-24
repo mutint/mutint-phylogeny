@@ -7,18 +7,28 @@
     <link rel="stylesheet" href="{% static 'aledb_phylogeny/phylotree.css' %}">
     <style>
         #phylo-wrap { display: flex; gap: 20px; align-items: flex-start; }
-        #phylo-tree { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+        #phylo-view { flex: 1 1 auto; min-width: 0; }
+        /* The scroll container. phylotree lays the tree out at a fixed step per node, so a
+           tall tree is genuinely tall -- we size the SVG to its own content (below) and let
+           the browser's own scrollbars move it. That is why `zoom` and `brush` are off: both
+           bind wheel and drag handlers to the SVG, which swallow the page's scrolling and
+           make the tree feel like it is dragging against you. */
+        #phylo-tree { overflow: auto; max-height: 72vh; border: 1px solid #ddd;
+                      background: #fff; resize: vertical; }
+        #phylo-toolbar { margin-bottom: 8px; }
+        #phylo-toolbar .btn { margin-right: 4px; }
+        #phylo-zoom-level { color: #777; font-size: 12px; margin-left: 6px; }
         #phylo-panel { flex: 0 0 340px; border-left: 1px solid #ddd; padding-left: 15px;
-                       max-height: 70vh; overflow-y: auto; }
+                       max-height: 72vh; overflow-y: auto; }
         #phylo-panel h4 { margin-top: 0; }
         #phylo-panel table { width: 100%; font-size: 12px; }
         #phylo-panel td { padding: 2px 4px; vertical-align: top; border-top: 1px solid #eee; }
         .phylo-hint { color: #777; font-size: 12px; }
         .phylo-stats { margin-bottom: 12px; }
         .phylo-stats span { margin-right: 18px; }
-        /* phylotree draws branches as paths; make it obvious they are clickable */
         #phylo-tree .branch { cursor: pointer; }
         #phylo-tree .branch:hover { stroke-width: 4px; }
+        #phylo-tree .branch-selected { stroke: #d9534f !important; stroke-width: 4px; }
     </style>
 {% endblock %}
 
@@ -67,7 +77,29 @@
             </div>
 
             <div id="phylo-wrap">
-                <div id="phylo-tree"></div>
+                <div id="phylo-view">
+                    <div id="phylo-toolbar">
+                        <div class="btn-group">
+                            <button type="button" class="btn btn-default btn-sm"
+                                    id="phylo-zoom-out" title="Zoom out">&minus;</button>
+                            <button type="button" class="btn btn-default btn-sm"
+                                    id="phylo-zoom-in" title="Zoom in">+</button>
+                        </div>
+                        <button type="button" class="btn btn-default btn-sm"
+                                id="phylo-zoom-reset">Actual size</button>
+                        <button type="button" class="btn btn-default btn-sm"
+                                id="phylo-zoom-fit">Fit width</button>
+                        <select id="phylo-layout" class="input-sm">
+                            <option value="rectangular">Rectangular</option>
+                            <option value="radial">Radial</option>
+                        </select>
+                        <label style="font-weight: normal; margin-left: 10px;">
+                            <input type="checkbox" id="phylo-align"> Align tips
+                        </label>
+                        <span id="phylo-zoom-level"></span>
+                    </div>
+                    <div id="phylo-tree"></div>
+                </div>
                 <div id="phylo-panel">
                     <h4>Branch</h4>
                     <p class="phylo-hint">Click a branch to list the mutations that
@@ -93,8 +125,29 @@
                 var counts = JSON.parse(document.getElementById("phylo-counts").textContent);
                 var expId = "{{ ale_experiment_id }}";
                 var panel = document.getElementById("phylo-branch");
+                var host = document.getElementById("phylo-tree");
+                var level = document.getElementById("phylo-zoom-level");
+
+                var natural = null;   // [width, height] of the laid-out tree
+                var zoom = 1;
+                /* The selected branch is remembered by NAME, not by element. Changing layout
+                   or tip alignment re-renders the tree and throws every path away, so an
+                   element reference would leave the highlight lost while the panel still
+                   showed that branch's mutations. Names are stable across renders. */
+                var selectedNode = null;
+
+                function highlight() {
+                    Array.prototype.forEach.call(
+                        host.querySelectorAll(".branch-selected"),
+                        function (el) { el.classList.remove("branch-selected"); });
+                    if (!selectedNode) { return; }
+                    var match = host.querySelector('[data-branch="' + selectedNode + '"]');
+                    if (match) { match.classList.add("branch-selected"); }
+                }
 
                 function show(node) {
+                    selectedNode = node;
+                    highlight();
                     panel.innerHTML = "<p class='phylo-hint'>Loading…</p>";
                     fetch("/phylogeny/branch/" + encodeURIComponent(node)
                           + "?ale_experiment_id=" + encodeURIComponent(expId))
@@ -120,28 +173,88 @@
                         });
                 }
 
-                var tree = new phylotree.phylotree(newick);
-                /* edge-styler and node-styler MUST be passed in the render options.
-                   Assigning them to the renderer afterwards silently does nothing. */
-                var rendered = tree.render({
-                    container: "#phylo-tree",
-                    width: 760,
-                    height: Math.max(320, 26 * tree.getTips().length),
-                    zoom: true,
-                    collapsible: true,
-                    "show-scale": true,
-                    "align-tips": true,
-                    "internal-names": false,
-                    "left-right-spacing": "fit-to-size",
-                    "top-bottom-spacing": "fit-to-size",
-                    "edge-styler": function (element, edge) {
-                        var name = edge.target.data.name;
-                        element.classed("branch", true)
-                               .on("click", function () { show(name); });
-                        if (counts[name]) { element.append("title").text(counts[name] + " mutations"); }
-                    }
-                });
-                document.getElementById("phylo-tree").appendChild(rendered.show());
+                function applyZoom() {
+                    var svg = host.querySelector("svg");
+                    if (!svg || !natural) { return; }
+                    svg.setAttribute("width", Math.round(natural[0] * zoom));
+                    svg.setAttribute("height", Math.round(natural[1] * zoom));
+                    level.textContent = Math.round(zoom * 100) + "%";
+                }
+
+                function draw() {
+                    host.innerHTML = "";
+
+                    var radial = document.getElementById("phylo-layout").value === "radial";
+                    var align = document.getElementById("phylo-align").checked;
+                    var tree = new phylotree.phylotree(newick);
+                    var tips = tree.getTips().length;
+                    var rendered = tree.render({
+                        container: "#phylo-tree",
+                        width: 700,
+                        height: Math.max(300, 24 * tips),
+                        /* Both off deliberately. `zoom` binds d3-zoom (wheel + drag) and
+                           `brush` binds a drag-select rectangle; together they capture every
+                           gesture over the tree, which is what made scrolling feel sticky.
+                           Scrolling is the container's, zooming is the buttons'. */
+                        zoom: false,
+                        brush: false,
+                        "is-radial": radial,
+                        "align-tips": align,
+                        "show-scale": !radial,
+                        "internal-names": false,
+                        "left-right-spacing": radial ? "fit-to-size" : "fixed-step",
+                        "top-bottom-spacing": radial ? "fit-to-size" : "fixed-step",
+                        "edge-styler": function (element, edge) {
+                            var name = edge.target.data.name;
+                            element.classed("branch", true)
+                                   .attr("data-branch", name)
+                                   .on("click", function () { show(name); });
+                            if (counts[name]) {
+                                element.append("title").text(
+                                    counts[name] + " mutation" + (counts[name] === 1 ? "" : "s"));
+                            }
+                        }
+                    });
+                    host.appendChild(rendered.show());
+
+                    /* phylotree does not resize the <svg> to the layout it just produced, so
+                       at a fixed step the tree overflows and is clipped. Measure what was
+                       actually drawn, give the SVG a viewBox of that, and from then on zoom is
+                       just width/height -- which keeps the scrollbars honest. */
+                    var svg = host.querySelector("svg");
+                    var group = svg.querySelector("g");
+                    var box = group.getBBox();
+                    var pad = 12;
+                    var x = Math.floor(box.x - pad), y = Math.floor(box.y - pad);
+                    var w = Math.ceil(box.width + pad * 2), h = Math.ceil(box.height + pad * 2);
+                    svg.setAttribute("viewBox", x + " " + y + " " + w + " " + h);
+                    svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
+                    natural = [w, h];
+                    applyZoom();
+                    highlight();   // survive a layout change
+                }
+
+                function setZoom(value) {
+                    zoom = Math.min(8, Math.max(0.2, value));
+                    applyZoom();
+                }
+
+                document.getElementById("phylo-zoom-in")
+                        .addEventListener("click", function () { setZoom(zoom * 1.25); });
+                document.getElementById("phylo-zoom-out")
+                        .addEventListener("click", function () { setZoom(zoom / 1.25); });
+                document.getElementById("phylo-zoom-reset")
+                        .addEventListener("click", function () { setZoom(1); });
+                document.getElementById("phylo-zoom-fit")
+                        .addEventListener("click", function () {
+                            if (natural) { setZoom((host.clientWidth - 20) / natural[0]); }
+                        });
+                document.getElementById("phylo-layout")
+                        .addEventListener("change", draw);
+                document.getElementById("phylo-align")
+                        .addEventListener("change", draw);
+
+                draw();
             })();
             </script>
         {% else %}
