@@ -17,7 +17,7 @@
                       background: #fff; resize: vertical; }
         #phylo-toolbar { margin-bottom: 8px; }
         #phylo-toolbar .btn { margin-right: 4px; }
-        #phylo-zoom-level { color: #777; font-size: 12px; margin-left: 6px; }
+        #phylo-toolbar .phylo-hint { margin-right: 10px; }
         #phylo-panel { flex: 0 0 340px; border-left: 1px solid #ddd; padding-left: 15px;
                        max-height: 72vh; overflow-y: auto; }
         #phylo-panel h4 { margin-top: 0; }
@@ -26,6 +26,34 @@
         .phylo-hint { color: #777; font-size: 12px; }
         .phylo-stats { margin-bottom: 12px; }
         .phylo-stats span { margin-right: 18px; }
+        /* Keep branch strokes a constant width on screen however far the view is zoomed.
+           Zoom here scales the SVG against a fixed viewBox, so stroke-width is in user units
+           and grows with everything else -- which means zooming in to resolve a one-step
+           branch beside a two-hundred-step one thickens both equally and the short branch
+           stays swallowed by its own line. */
+        #phylo-tree path.branch,
+        #phylo-tree .tree-scale-bar line,
+        #phylo-tree .tree-scale-bar path { vector-effect: non-scaling-stroke; }
+
+        /* phylotree builds its node menu with Bootstrap 4/5 class names -- dropdown-item,
+           dropdown-divider, dropdown-header -- and ALEdb loads Bootstrap 3, which defines
+           none of them. Unstyled, the entries are inline <a>s with no padding, so the whole
+           menu renders as one run-together line. Bootstrap 3 does style the .dropdown-menu
+           box itself, so only the contents need rules. */
+        .phylotree-context-menu { padding: 5px 0; min-width: 190px; }
+        .phylotree-context-menu .dropdown-item {
+            display: block; padding: 4px 18px; clear: both; font-weight: normal;
+            line-height: 1.42857143; color: #333; white-space: nowrap;
+            text-decoration: none; cursor: pointer; }
+        .phylotree-context-menu .dropdown-item:hover,
+        .phylotree-context-menu .dropdown-item:focus {
+            color: #262626; background-color: #f5f5f5; text-decoration: none; }
+        .phylotree-context-menu .dropdown-divider {
+            height: 1px; margin: 6px 0; overflow: hidden; background-color: #e5e5e5; }
+        .phylotree-context-menu .dropdown-header {
+            display: block; padding: 3px 18px; font-size: 12px; line-height: 1.42857143;
+            color: #777; white-space: nowrap; }
+
         #phylo-tree .branch { cursor: pointer; }
         #phylo-tree .branch:hover { stroke-width: 4px; }
         #phylo-tree .branch-selected { stroke: #d9534f !important; stroke-width: 4px; }
@@ -85,6 +113,13 @@
                             <button type="button" class="btn btn-default btn-sm"
                                     id="phylo-zoom-in" title="Zoom in">+</button>
                         </div>
+                        <input type="range" id="phylo-zoom-slider" min="0" max="1000" value="0"
+                               title="Zoom"
+                               style="width: 130px; vertical-align: middle; margin: 0 6px;">
+                        <input type="number" id="phylo-zoom-input" class="input-sm"
+                               min="20" max="1600" step="10" title="Zoom percent"
+                               style="width: 72px; vertical-align: middle;">
+                        <span class="phylo-hint">%</span>
                         <button type="button" class="btn btn-default btn-sm"
                                 id="phylo-zoom-reset">Actual size</button>
                         <button type="button" class="btn btn-default btn-sm"
@@ -93,10 +128,14 @@
                             <option value="rectangular">Rectangular</option>
                             <option value="radial">Radial</option>
                         </select>
+                        <select id="phylo-lengths" class="input-sm"
+                                title="Equal lengths make a short branch as visible as a long one">
+                            <option value="scaled">Branch length = mutations</option>
+                            <option value="equal">Equal branch lengths</option>
+                        </select>
                         <label style="font-weight: normal; margin-left: 10px;">
                             <input type="checkbox" id="phylo-align"> Align tips
                         </label>
-                        <span id="phylo-zoom-level"></span>
                     </div>
                     <div id="phylo-tree"></div>
                 </div>
@@ -126,7 +165,21 @@
                 var expId = "{{ ale_experiment_id }}";
                 var panel = document.getElementById("phylo-branch");
                 var host = document.getElementById("phylo-tree");
-                var level = document.getElementById("phylo-zoom-level");
+                var slider = document.getElementById("phylo-zoom-slider");
+                var box = document.getElementById("phylo-zoom-input");
+
+                var MIN_ZOOM = 0.2, MAX_ZOOM = 16;   // 20% to 1600%
+
+                /* The slider is logarithmic. Zoom is multiplicative -- each button press is
+                   x1.25 -- so a linear slider would spend nine tenths of its travel between
+                   800% and 1600% and leave no usable resolution at the low end, which is
+                   where most of the reading happens. */
+                function zoomToSlider(z) {
+                    return Math.round(1000 * Math.log(z / MIN_ZOOM) / Math.log(MAX_ZOOM / MIN_ZOOM));
+                }
+                function sliderToZoom(v) {
+                    return MIN_ZOOM * Math.pow(MAX_ZOOM / MIN_ZOOM, v / 1000);
+                }
 
                 var natural = null;   // [width, height] of the laid-out tree
                 var zoom = 1;
@@ -209,7 +262,12 @@
                     if (!svg || !natural) { return; }
                     svg.setAttribute("width", Math.round(natural[0] * zoom));
                     svg.setAttribute("height", Math.round(natural[1] * zoom));
-                    level.textContent = Math.round(zoom * 100) + "%";
+                    slider.value = zoomToSlider(zoom);
+                    // Never rewrite the box while it is being typed into -- doing so would
+                    // reformat "15" into "20" mid-keystroke, before the value is committed.
+                    if (document.activeElement !== box) {
+                        box.value = Math.round(zoom * 100);
+                    }
                 }
 
                 function draw() {
@@ -217,6 +275,13 @@
 
                     var radial = document.getElementById("phylo-layout").value === "radial";
                     var align = document.getElementById("phylo-align").checked;
+                    /* `scaling: false` draws a cladogram -- every branch the same length. On a
+                       tree like LTEE Ara-1, where one lineage carries hundreds of mutations and
+                       a neighbouring branch carries one, proportional lengths make the short
+                       branches unreadable at any zoom. This is the honest way out: the topology
+                       is exact, the lengths simply stop being to scale (and the scale bar is
+                       withdrawn with them, rather than left implying a scale that is gone). */
+                    var scaled = document.getElementById("phylo-lengths").value === "scaled";
                     var tree = new phylotree.phylotree(newick);
                     var tips = tree.getTips().length;
                     var rendered = tree.render({
@@ -234,7 +299,8 @@
                         collapsible: true,
                         "is-radial": radial,
                         "align-tips": align,
-                        "show-scale": !radial,
+                        scaling: scaled,
+                        "show-scale": !radial && scaled,
                         "internal-names": false,
                         "left-right-spacing": radial ? "fit-to-size" : "fixed-step",
                         "top-bottom-spacing": radial ? "fit-to-size" : "fixed-step",
@@ -281,7 +347,10 @@
                 }
 
                 function setZoom(value) {
-                    zoom = Math.min(8, Math.max(0.2, value));
+                    // The ceiling is high on purpose: resolving a one-step branch next to a
+                    // two-hundred-step one takes a lot of magnification, and the stroke width
+                    // no longer grows with it.
+                    zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
                     applyZoom();
                 }
 
@@ -305,6 +374,25 @@
                     fitMode = true; fitWidth();
                 });
 
+                slider.addEventListener("input", function () {
+                    fitMode = false; setZoom(sliderToZoom(Number(slider.value)));
+                });
+
+                function commitBox() {
+                    var percent = parseFloat(box.value);
+                    if (!isFinite(percent)) {           // restore rather than jump to a default
+                        box.value = Math.round(zoom * 100);
+                        return;
+                    }
+                    fitMode = false;
+                    setZoom(percent / 100);
+                    box.value = Math.round(zoom * 100);  // reflect the clamp back to the user
+                }
+                box.addEventListener("change", commitBox);
+                box.addEventListener("keydown", function (event) {
+                    if (event.key === "Enter") { event.preventDefault(); commitBox(); box.blur(); }
+                });
+
                 /* Re-fit when the box is resized (it is `resize: vertical`, and the sidebar
                    collapse changes its width too). Guarded on clientWidth actually changing,
                    so setting the SVG width from inside the callback cannot feed back. */
@@ -317,6 +405,8 @@
                 if (window.ResizeObserver) { new ResizeObserver(onResize).observe(host); }
                 window.addEventListener("resize", onResize);
                 document.getElementById("phylo-layout")
+                        .addEventListener("change", draw);
+                document.getElementById("phylo-lengths")
                         .addEventListener("change", draw);
                 document.getElementById("phylo-align")
                         .addEventListener("change", draw);
