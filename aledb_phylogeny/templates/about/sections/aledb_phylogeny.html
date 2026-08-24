@@ -1,0 +1,18 @@
+<p>
+    Builds a maximum parsimony phylogenetic tree from the mutations already imported for an
+    experiment. One tip per sequenced sample, one character per unique mutation, rooted on an
+    all-ancestral <i>ancestor</i> tip standing for the reference genome. Clicking a branch
+    lists the mutations inferred to have occurred on it.
+</p>
+<p>
+    The character encoding follows breseq's <code>gdtools PHYLOGENY</code>: a mutation at
+    frequency 1 is the derived allele, an absent one is ancestral, and an intermediate
+    frequency or a position with missing coverage is ambiguous. The search is Fitch parsimony
+    over binary characters, run in-process &mdash; there is no PHYLIP dependency, and no
+    external tool of any kind. The alignment, the mutation key and the tree can all be
+    downloaded in the formats <code>gdtools PHYLOGENY</code> writes.
+</p>
+<p>
+    Trees are built on request rather than at import, so adding samples does not recompute one
+    until asked.
+</p>

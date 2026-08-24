@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block scripts_and_style %}
+    <link rel="stylesheet" href="{% static 'aledb_phylogeny/phylotree.css' %}">
+    <style>
+        #phylo-wrap { display: flex; gap: 20px; align-items: flex-start; }
+        #phylo-tree { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+        #phylo-panel { flex: 0 0 340px; border-left: 1px solid #ddd; padding-left: 15px;
+                       max-height: 70vh; overflow-y: auto; }
+        #phylo-panel h4 { margin-top: 0; }
+        #phylo-panel table { width: 100%; font-size: 12px; }
+        #phylo-panel td { padding: 2px 4px; vertical-align: top; border-top: 1px solid #eee; }
+        .phylo-hint { color: #777; font-size: 12px; }
+        .phylo-stats { margin-bottom: 12px; }
+        .phylo-stats span { margin-right: 18px; }
+        /* phylotree draws branches as paths; make it obvious they are clickable */
+        #phylo-tree .branch { cursor: pointer; }
+        #phylo-tree .branch:hover { stroke-width: 4px; }
+    </style>
+{% endblock %}
+
+{% block header %}
+    <b><a href="/ale/project/{{ ale_project_id }}">{{ ale_project_name }}</a>:
+        {{ ale_experiment_name }}</b>
+{% endblock %}
+
+{% block content %}
+    <div class="col-lg-12">
+        <h3>Phylogeny</h3>
+
+        {% if can_edit %}
+            <form method="post" action="/phylogeny/?ale_experiment_id={{ ale_experiment_id }}"
+                  style="margin-bottom: 15px;">
+                {% csrf_token %}
+                <label style="font-weight: normal; margin-right: 15px;">
+                    <input type="checkbox" name="include_populations" value="1"
+                           {% if include_populations %}checked{% endif %}>
+                    Include population samples
+                </label>
+                <button type="submit" class="btn btn-primary">
+                    {% if tree %}Regenerate tree{% else %}Generate tree{% endif %}
+                </button>
+                {% if tree %}
+                    <span class="phylo-hint" style="margin-left: 12px;">
+                        built {{ tree.built }}
+                    </span>
+                {% endif %}
+            </form>
+        {% endif %}
+
+        {% if tree %}
+            <div class="phylo-stats">
+                <span><b>{{ tree.n_taxa }}</b> taxa</span>
+                <span><b>{{ tree.n_sites }}</b> mutation sites</span>
+                <span><b>{{ tree.parsimony_score }}</b> steps</span>
+                <span>population samples
+                    {% if tree.include_populations %}included{% else %}excluded{% endif %}</span>
+                <span>
+                    download:
+                    <a href="/phylogeny/download/tree?ale_experiment_id={{ ale_experiment_id }}">tree</a> |
+                    <a href="/phylogeny/download/genotypes?ale_experiment_id={{ ale_experiment_id }}">alignment</a> |
+                    <a href="/phylogeny/download/key?ale_experiment_id={{ ale_experiment_id }}">key</a>
+                </span>
+            </div>
+
+            <div id="phylo-wrap">
+                <div id="phylo-tree"></div>
+                <div id="phylo-panel">
+                    <h4>Branch</h4>
+                    <p class="phylo-hint">Click a branch to list the mutations that
+                        occurred on it.</p>
+                    <div id="phylo-branch"></div>
+                </div>
+            </div>
+
+            {{ newick|json_script:"phylo-newick" }}
+            {{ branch_counts|json_script:"phylo-counts" }}
+
+            <script src="{% static 'aledb_phylogeny/underscore-umd-min.js' %}"></script>
+            <script src="{% static 'aledb_phylogeny/lodash.min.js' %}"></script>
+            <script>
+                /* phylotree's UMD factory reads underscore from `_` and lodash from `_$1`.
+                   noConflict() hands `_` back to underscore, which loaded first. */
+                window._$1 = _.noConflict();
+            </script>
+            <script src="{% static 'aledb_phylogeny/phylotree.min.js' %}"></script>
+            <script>
+            (function () {
+                var newick = JSON.parse(document.getElementById("phylo-newick").textContent);
+                var counts = JSON.parse(document.getElementById("phylo-counts").textContent);
+                var expId = "{{ ale_experiment_id }}";
+                var panel = document.getElementById("phylo-branch");
+
+                function show(node) {
+                    panel.innerHTML = "<p class='phylo-hint'>Loading…</p>";
+                    fetch("/phylogeny/branch/" + encodeURIComponent(node)
+                          + "?ale_experiment_id=" + encodeURIComponent(expId))
+                        .then(function (r) { return r.json(); })
+                        .then(function (d) {
+                            if (d.error) { panel.innerHTML = "<p>" + d.error + "</p>"; return; }
+                            if (!d.count) {
+                                panel.innerHTML = "<p><b>" + d.label
+                                    + "</b></p><p class='phylo-hint'>No mutations on this branch.</p>";
+                                return;
+                            }
+                            var rows = d.mutations.map(function (m) {
+                                return "<tr><td>" + m.type + "</td><td>" + m.position
+                                     + "</td><td>" + (m.change || "")
+                                     + "</td><td>" + (m.gene || "") + "</td></tr>";
+                            }).join("");
+                            panel.innerHTML = "<p><b>" + d.label + "</b> — " + d.count
+                                + " mutation" + (d.count === 1 ? "" : "s") + "</p>"
+                                + "<table>" + rows + "</table>";
+                        })
+                        .catch(function () {
+                            panel.innerHTML = "<p>Could not load this branch.</p>";
+                        });
+                }
+
+                var tree = new phylotree.phylotree(newick);
+                /* edge-styler and node-styler MUST be passed in the render options.
+                   Assigning them to the renderer afterwards silently does nothing. */
+                var rendered = tree.render({
+                    container: "#phylo-tree",
+                    width: 760,
+                    height: Math.max(320, 26 * tree.getTips().length),
+                    zoom: true,
+                    collapsible: true,
+                    "show-scale": true,
+                    "align-tips": true,
+                    "internal-names": false,
+                    "left-right-spacing": "fit-to-size",
+                    "top-bottom-spacing": "fit-to-size",
+                    "edge-styler": function (element, edge) {
+                        var name = edge.target.data.name;
+                        element.classed("branch", true)
+                               .on("click", function () { show(name); });
+                        if (counts[name]) { element.append("title").text(counts[name] + " mutations"); }
+                    }
+                });
+                document.getElementById("phylo-tree").appendChild(rendered.show());
+            })();
+            </script>
+        {% else %}
+            <p>No tree has been built for this experiment yet.</p>
+            <p class="phylo-hint">
+                A maximum parsimony tree is inferred from the mutations already imported: one
+                tip per sequenced sample, one character per unique mutation, rooted on an
+                all-ancestral <i>ancestor</i> tip representing the reference genome. The
+                encoding follows breseq's <code>gdtools PHYLOGENY</code>.
+                {% if not can_edit %}You do not have permission to build one here.{% endif %}
+            </p>
+        {% endif %}
+    </div>
+{% endblock %}

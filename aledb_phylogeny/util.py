@@ -1,0 +1,95 @@
+"""Building and reading the stored tree."""
+
+import logging
+
+from aledb_phylogeny import genotypes, parsimony
+from aledb_phylogeny.models import PhylogeneticTree
+
+logger = logging.getLogger(__name__)
+
+
+def build_tree(ale_experiment_id, include_populations=True):
+    """Infer the tree and return everything needed to store it, without touching the DB."""
+    matrix = genotypes.build_matrix(ale_experiment_id, include_populations)
+    taxa = matrix["taxa"]
+    nsites = len(matrix["columns"])
+
+    packed = {taxon: parsimony.pack(matrix["states"][taxon]) for taxon in taxa}
+    tree, score = parsimony.search(taxa, packed, nsites)
+
+    # Reroot before the up pass, or a mutation shared by every sample is reported as a gain on
+    # one branch and a reversal on the ancestor's -- the root has to be the ancestor for the
+    # differences to read as gains in the direction of evolution.
+    tree = parsimony.reroot(tree, genotypes.ANCESTOR_TAXON)
+
+    branch_sites = parsimony.up_pass(tree, packed, nsites) if nsites else {}
+
+    # A length for every node, so no branch is left without one. Bio.Phylo's own scorer trips
+    # over a tree with missing branch lengths, and phylotree's scale bar needs them too.
+    lengths = {}
+    for clade in parsimony.iter_clades(tree):
+        lengths[clade] = len(branch_sites.get(clade, []))
+    lengths.pop(tree, None)  # the root has no branch above it
+
+    newick, names = parsimony.to_newick(tree, lengths, labels=matrix["labels"])
+
+    branch_mutations = {}
+    for node, sites in branch_sites.items():
+        name = names.get(node)
+        if name is None:
+            continue
+        ids = []
+        for site in sites:
+            ids.extend(matrix["columns"][site]["mutation_ids"])
+        branch_mutations[name] = ids
+
+    return {
+        "newick": newick,
+        "parsimony_score": score,
+        "n_taxa": len(taxa),
+        "n_sites": nsites,
+        "taxon_key": {
+            taxon: {"reseq_id": matrix["sample_ids"].get(taxon),
+                    "label": matrix["labels"][taxon]}
+            for taxon in taxa
+        },
+        "site_mutation_ids": [column["mutation_ids"] for column in matrix["columns"]],
+        "branch_mutations": branch_mutations,
+        "matrix": matrix,
+    }
+
+
+def rebuild_phylogeny(ale_experiment_id, include_populations=True):
+    """Recompute and store the tree for one experiment. Returns the row."""
+    import aledb_experiment.models
+
+    built = build_tree(ale_experiment_id, include_populations)
+    experiment = aledb_experiment.models.AleExperiment.objects.get(ale_id=ale_experiment_id)
+
+    PhylogeneticTree.objects.filter(ale_experiment=experiment).delete()
+    return PhylogeneticTree.objects.create(
+        ale_experiment=experiment,
+        newick=built["newick"],
+        parsimony_score=built["parsimony_score"],
+        n_taxa=built["n_taxa"],
+        n_sites=built["n_sites"],
+        include_populations=include_populations,
+        taxon_key=built["taxon_key"],
+        site_mutation_ids=built["site_mutation_ids"],
+        branch_mutations=built["branch_mutations"],
+    )
+
+
+def get_tree(ale_experiment_id):
+    return PhylogeneticTree.objects.filter(
+        ale_experiment__ale_id=ale_experiment_id).first()
+
+
+def branch_mutation_queryset(tree, node):
+    """The Mutation rows on the branch leading to ``node``."""
+    from aledb_seq.models import Mutation
+
+    ids = (tree.branch_mutations or {}).get(node, [])
+    if not ids:
+        return Mutation.objects.none()
+    return Mutation.objects.filter(id__in=ids).order_by("reseq_reference", "position")
