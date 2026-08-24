@@ -236,9 +236,9 @@
                     applyZoom();
                     highlight();   // survive a layout change
 
-                    /* phylotree touches the width once more after render returns, which would
-                       leave the initial view a pixel or two off the "100%" the label claims.
-                       Re-assert ours on the next frame. */
+                    /* phylotree writes the width again after render returns, so re-assert ours
+                       on the next frame. It still lands a fraction of a pixel out at first
+                       draw -- harmless, and not worth fighting; every later zoom is exact. */
                     window.requestAnimationFrame(applyZoom);
                 }
 
