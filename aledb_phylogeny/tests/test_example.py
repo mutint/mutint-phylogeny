@@ -103,7 +103,26 @@ class ExampleDatasetTestCase(TestCase):
         parsed = Phylo.read(StringIO(tree.newick), "newick")
         self.assertEqual(8, parsed.count_terminals())
         first = parsed.root.clades[0]
-        self.assertEqual("ancestor (reference)", first.name)
+        self.assertEqual("ancestor", first.name)
+
+
+    def test_sample_labels_are_made_newick_safe(self):
+        """Labels contain spaces ("A1 F500 I1 R1"); Newick forbids them.
+
+        Emitting one verbatim does not raise -- it silently truncates the name at the first
+        illegal character, so the tree parses and every tip is mis-named. Regression test.
+        """
+        from Bio import Phylo
+
+        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        parsed = Phylo.read(StringIO(tree.newick), "newick")
+        names = sorted(tip.name for tip in parsed.get_terminals())
+        self.assertEqual(8, len(set(names)), "every tip must have a distinct name")
+        for name in names:
+            for character in " ()[],:;'":
+                self.assertNotIn(character, name, "%r is not Newick-safe" % name)
+            self.assertIn(name, tree.taxon_key,
+                          "every printed name must be resolvable back to a sample")
 
     def test_rebuild_replaces_rather_than_accumulates(self):
         util.rebuild_phylogeny(self.experiment.ale_id)

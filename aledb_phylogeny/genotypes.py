@@ -197,7 +197,7 @@ def build_matrix(ale_experiment_id, include_populations=True):
     reference = _reference_sequences(ale_experiment_id)
 
     taxa = [ANCESTOR_TAXON]
-    labels = {ANCESTOR_TAXON: "ancestor (reference)"}
+    labels = {ANCESTOR_TAXON: "ancestor"}
     states = {ANCESTOR_TAXON: [parsimony.ANCESTRAL] * nsites}
     chars = {ANCESTOR_TAXON: "".join(_ancestral_char(c, reference) for c in columns)}
 
