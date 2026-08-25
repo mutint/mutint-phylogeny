@@ -133,6 +133,19 @@
                             <label style="font-weight: normal; margin-left: 4px;">
                                 <input type="checkbox" id="phylo-align"> Align tips
                             </label>
+                            <label for="phylo-font" style="font-weight: normal; margin: 0 0 0 8px;">
+                                Labels</label>
+                            <select id="phylo-font" class="input-sm"
+                                    title="Label font size. Smaller labels crowd less, which
+                                           is what a radial tree with many samples needs.">
+                                <option value="8">8 px</option>
+                                <option value="9">9 px</option>
+                                <option value="10">10 px</option>
+                                <option value="12">12 px</option>
+                                <option value="14" selected>14 px</option>
+                                <option value="16">16 px</option>
+                                <option value="18">18 px</option>
+                            </select>
                         </div>
                         <div class="phylo-row">
                             <label class="phylo-row-label">Zoom</label>
@@ -363,6 +376,12 @@
                        Names cannot contain a colon (the tree builder strips Newick's
                        metacharacters), so matching ":<number>" is unambiguous. */
                     var scaled = document.getElementById("phylo-lengths").value === "scaled";
+                    /* Passed to phylotree so it lays the tree out knowing the label size --
+                       spacing and label extents are computed from it. Setting the size after
+                       the fact would move the text without moving what it was spaced for.
+                       phylotree treats this as an upper bound: it shrinks the font further on
+                       its own when a layout is too cramped to honour it. */
+                    var fontSize = Number(document.getElementById("phylo-font").value) || 14;
                     var source = scaled ? newick : newick.replace(/:\d+(?:\.\d+)?/g, ":1");
                     var tree = new phylotree.phylotree(source);
                     var tips = tree.getTips().length;
@@ -399,6 +418,7 @@
                         scaling: true,
                         "show-scale": !radial && scaled,
                         "internal-names": false,
+                        "font-size": fontSize,
                         "left-right-spacing": radial ? "fit-to-size" : "fixed-step",
                         "top-bottom-spacing": radial ? "fit-to-size" : "fixed-step",
                         "edge-styler": function (element, edge) {
@@ -508,6 +528,8 @@
                 document.getElementById("phylo-layout")
                         .addEventListener("change", draw);
                 document.getElementById("phylo-lengths")
+                        .addEventListener("change", draw);
+                document.getElementById("phylo-font")
                         .addEventListener("change", draw);
                 document.getElementById("phylo-align")
                         .addEventListener("change", draw);
