@@ -12,6 +12,8 @@ from aledb_common.logger import join_extras, user_extra
 from aledb_common.util import get_user_context
 from aledb_experiment.models import AleExperiment
 from aledb_experiment.permissions import can_edit_project
+from aledb_seq.breseq_report import build_rows
+from aledb_seq.models import ObservedMutation
 
 from aledb_phylogeny import genotypes, util
 
@@ -82,7 +84,13 @@ def phylogeny(request):
 
 
 def branch(request, node):
-    """The mutations on the branch leading to ``node``, as JSON for the side panel."""
+    """The mutations on the branch leading to ``node``.
+
+    Rendered with core's own ``breseq_table/_mutation_table.html`` -- the same partial the
+    per-sample Mutations page and the genome browser use -- so a mutation reads identically
+    wherever it is met. Its cells come from ``aledb_import.annotate.display`` and mean nothing
+    without those columns around them, which is why the markup is reused rather than imitated.
+    """
     try:
         experiment = aledb_seq.views.common.get_ale_experiment(request)
     except AleExperiment.DoesNotExist:
@@ -93,17 +101,34 @@ def branch(request, node):
         return JsonResponse({"error": "no tree has been built"}, status=404)
 
     label = (tree.taxon_key or {}).get(node, {}).get("label", node)
-    mutations = [{
-        "id": mutation.id,
-        "type": mutation.mutation_type,
-        "position": mutation.position,
-        "seq_id": mutation.reseq_reference,
-        "change": mutation.sequence_change,
-        "gene": mutation.gene or "",
-        "product": mutation.product or "",
-    } for mutation in util.branch_mutation_queryset(tree, node)]
+    mutation_ids = (tree.branch_mutations or {}).get(node, [])
+
+    # build_rows takes ObservedMutations, and a mutation on a branch has one per sample below
+    # it. Take a single representative each: every column the table shows is a property of the
+    # mutation, not of the observation.
+    observed = []
+    seen = set()
+    queryset = ObservedMutation.objects.filter(
+        mutation_id__in=mutation_ids,
+        mutation__ale_experiment__ale_id=experiment.ale_id,
+    ).select_related("mutation").order_by(
+        "mutation__reseq_reference", "mutation__position", "id")
+    for observation in queryset:
+        if observation.mutation_id in seen:
+            continue
+        seen.add(observation.mutation_id)
+        observed.append(observation)
+
+    html = loader.render_to_string("breseq_table/_mutation_table.html", {
+        "rows": build_rows(observed),
+        # A branch spans several samples, so there is no one frequency to report -- showing
+        # a Freq column here would mean "in whichever sample happened to be picked first".
+        "is_population": False,
+        "empty_message": "No mutations occurred on this branch.",
+    }, request=request)
+
     return JsonResponse({"node": node, "label": label,
-                         "count": len(mutations), "mutations": mutations})
+                         "count": len(observed), "html": html})
 
 
 def download(request, what):

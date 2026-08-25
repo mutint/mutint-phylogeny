@@ -5,9 +5,13 @@
 
 {% block scripts_and_style %}
     <link rel="stylesheet" href="{% static 'aledb_phylogeny/phylotree.css' %}">
+    {% comment %} The branch table is core's own breseq table, so it needs core's stylesheet --
+       the same one the per-sample Mutations page loads. {% endcomment %}
+    <link rel="stylesheet" type="text/css"
+          href="{% static 'css/breseq_table.css' %}?v={{ aledb_version }}"/>
     <style>
-        #phylo-wrap { display: flex; gap: 20px; align-items: flex-start; }
-        #phylo-view { flex: 1 1 auto; min-width: 0; }
+        #phylo-wrap { display: block; }
+        #phylo-view { width: 100%; }
         /* The scroll container. phylotree lays the tree out at a fixed step per node, so a
            tall tree is genuinely tall -- we size the SVG to its own content (below) and let
            the browser's own scrollbars move it. That is why `zoom` and `brush` are off: both
@@ -25,11 +29,11 @@
         #phylo-zoom-slider { width: 150px; margin: 0 4px; }
         #phylo-zoom-input { width: 72px; }
         #phylo-toolbar .phylo-hint { margin-right: 8px; }
-        #phylo-panel { flex: 0 0 340px; border-left: 1px solid #ddd; padding-left: 15px;
-                       max-height: 72vh; overflow-y: auto; }
-        #phylo-panel h4 { margin-top: 0; }
-        #phylo-panel table { width: 100%; font-size: 12px; }
-        #phylo-panel td { padding: 2px 4px; vertical-align: top; border-top: 1px solid #eee; }
+        /* Beneath the tree, full width: the breseq table is eight columns wide and was
+           unreadable squeezed into a 340px sidebar. */
+        #phylo-panel { margin-top: 18px; }
+        #phylo-panel h4 { margin-top: 0; margin-bottom: 4px; }
+        #phylo-branch { overflow-x: auto; }
         .phylo-hint { color: #777; font-size: 12px; }
         .phylo-stats { margin-bottom: 12px; }
         .phylo-stats span { margin-right: 18px; }
@@ -152,9 +156,9 @@
                     <div id="phylo-tree"></div>
                 </div>
                 <div id="phylo-panel">
-                    <h4>Branch</h4>
-                    <p class="phylo-hint">Click a branch to list the mutations that
-                        occurred on it.</p>
+                    <h4 id="phylo-branch-title">Mutations on branch</h4>
+                    <p class="phylo-hint" id="phylo-branch-hint">Click a branch in the tree
+                        above to list the mutations that occurred on it.</p>
                     <div id="phylo-branch"></div>
                 </div>
             </div>
@@ -176,6 +180,8 @@
                 var counts = JSON.parse(document.getElementById("phylo-counts").textContent);
                 var expId = "{{ ale_experiment_id }}";
                 var panel = document.getElementById("phylo-branch");
+                var title = document.getElementById("phylo-branch-title");
+                var hint = document.getElementById("phylo-branch-hint");
                 var host = document.getElementById("phylo-tree");
                 var slider = document.getElementById("phylo-zoom-slider");
                 var box = document.getElementById("phylo-zoom-input");
@@ -217,28 +223,27 @@
                 function show(node) {
                     selectedNode = node;
                     highlight();
-                    panel.innerHTML = "<p class='phylo-hint'>Loading…</p>";
+                    title.textContent = "Mutations on branch";
+                    hint.textContent = "Loading\u2026";
+                    panel.innerHTML = "";
                     fetch("/phylogeny/branch/" + encodeURIComponent(node)
                           + "?ale_experiment_id=" + encodeURIComponent(expId))
-                        .then(function (r) { return r.json(); })
-                        .then(function (d) {
-                            if (d.error) { panel.innerHTML = "<p>" + d.error + "</p>"; return; }
-                            if (!d.count) {
-                                panel.innerHTML = "<p><b>" + d.label
-                                    + "</b></p><p class='phylo-hint'>No mutations on this branch.</p>";
-                                return;
-                            }
-                            var rows = d.mutations.map(function (m) {
-                                return "<tr><td>" + m.type + "</td><td>" + m.position
-                                     + "</td><td>" + (m.change || "")
-                                     + "</td><td>" + (m.gene || "") + "</td></tr>";
-                            }).join("");
-                            panel.innerHTML = "<p><b>" + d.label + "</b> — " + d.count
-                                + " mutation" + (d.count === 1 ? "" : "s") + "</p>"
-                                + "<table>" + rows + "</table>";
+                        .then(function (response) {
+                            if (!response.ok) { throw new Error("HTTP " + response.status); }
+                            return response.json();
                         })
-                        .catch(function () {
-                            panel.innerHTML = "<p>Could not load this branch.</p>";
+                        .then(function (d) {
+                            if (d.error) { hint.textContent = d.error; return; }
+                            title.textContent = "Mutations on branch \u2014 " + d.label;
+                            hint.textContent = d.count + " mutation"
+                                + (d.count === 1 ? "" : "s") + " on this branch.";
+                            /* Server-rendered by core's own breseq table partial, so a
+                               mutation reads the same here as on the Mutations page. */
+                            panel.innerHTML = d.html;
+                        })
+                        .catch(function (error) {
+                            hint.textContent =
+                                "Could not load this branch (" + error.message + ").";
                         });
                 }
 
@@ -283,6 +288,25 @@
                             c.setAttribute("data-base-r", c.getAttribute("r") || 3);
                         }
                         c.setAttribute("r", Number(c.getAttribute("data-base-r")) / zoom);
+                    });
+
+                    /* Labels keep a constant size on screen from 100% upward. Zoom scales
+                       the SVG against a fixed viewBox, so text grew with the tree and zooming
+                       never separated crowded labels -- measured on the 51-tip LTEE tree in
+                       radial layout, 104 overlapping label pairs at 1x, 4x and 8x alike.
+                       Holding the font while the geometry grows clears them: 18 pairs at 4x,
+                       none at 8x.
+
+                       Only from 100% up: below it the divisor would enlarge the font in user
+                       units, pushing labels outside the viewBox measured at draw time and
+                       clipping them. Zoomed out, text shrinking with the tree is wanted. */
+                    Array.prototype.forEach.call(host.querySelectorAll("text"), function (t) {
+                        if (!t.hasAttribute("data-base-font")) {
+                            t.setAttribute("data-base-font",
+                                parseFloat(window.getComputedStyle(t).fontSize) || 14);
+                        }
+                        t.style.fontSize =
+                            (Number(t.getAttribute("data-base-font")) / Math.max(1, zoom)) + "px";
                     });
 
                     slider.value = zoomToSlider(zoom);
