@@ -68,7 +68,10 @@
         #phylo-tree rect.phylo-tip { stroke: none; }
         #phylo-tree .node circle, #phylo-tree .internal-node circle {
             stroke: none;
-            /* #CCC was readable only because it had a black ring; without one it vanishes. */
+            /* phylotree's #CCC was readable only because it had a black ring; without one it
+               vanishes. This is NODE_GREY in the script below -- the tips fall back to the
+               same value when nothing is being encoded, so an uncoloured tree reads as one
+               set of symbols. Stated twice because CSS cannot see a JS constant; change both. */
             fill: #8a8a8a;
         }
         /* Keep branch strokes a constant width on screen however far the view is zoomed.
@@ -252,47 +255,36 @@
                 // symbol has to be large enough to read as a colour rather than a speck.
                 var TIP_SIZE = 9;                    // square side, in tree units at 100%
                 var NODE_RADIUS = 4;                 // internal-node circle, same reason
+                var NODE_GREY = "#8a8a8a";           // and the colour they are drawn in
                 var TIP_CLONE = "#4682b4";           // steelblue, phylotree's own node fill
                 var TIP_POPULATION = "#d95f02";      // orange: distinct from the blue for the
                                                      // commonest colour blindness as well
-                // Grey, not the clone blue. "None" has to look unlike a scheme, or choosing
-                // it appears to do nothing at all.
-                var TIP_PLAIN = "#b0b0b0";
+                // The same grey the internal-node circles are drawn in, so an uncoloured
+                // tree reads as one set of symbols rather than two. Not the clone blue: "none"
+                // has to look unlike a scheme, or choosing it appears to do nothing.
+                var TIP_PLAIN = NODE_GREY;
 
                 var legendBox = document.getElementById("phylo-legend");
                 var colorSelect = document.getElementById("phylo-color");
 
-                /* Which field actually carries time, and its range.
+                /* The time axis, and its range.
 
-                   Flask number is ALEdb's time axis. But a sample imported from a filename
-                   that is not A-F-I-R falls to auto-numbering, which files every one of them
-                   under ALE 1 / flask 1 as separate isolates and leaves the generations in
-                   isolate_number -- the shape of a series imported as "Ara-1_500gen_762B.gd",
-                   and of the MutInt database. On such an experiment every flask is 1, so
-                   colouring by flask paints the whole tree one colour and says nothing.
-                   Take whichever field varies. */
+                   Flask number, and only flask number. Isolate number was tried here as a
+                   stand-in for experiments where every sample lands in flask 1 -- which is
+                   what an import from filenames that are not A-F-I-R produces -- but an
+                   isolate is which isolate came from a flask, not when it was taken, and on
+                   such an import it is only the order the files arrived in. That drew a
+                   convincing ramp which meant nothing. An experiment with one flask has one
+                   time point, and one colour is the truthful answer. */
                 function timeAxis() {
-                    var names = Object.keys(taxa);
-
-                    function spread(field, label) {
-                        var low = null, high = null;
-                        names.forEach(function (name) {
-                            var value = taxa[name][field];
-                            if (value === null || value === undefined) { return; }
-                            if (low === null || value < low) { low = value; }
-                            if (high === null || value > high) { high = value; }
-                        });
-                        return {field: field, label: label, low: low, high: high,
-                                varies: low !== null && high > low};
-                    }
-
-                    var byFlask = spread("flask", "flask");
-                    if (byFlask.varies) { return byFlask; }
-                    var byIsolate = spread("isolate", "isolate");
-                    if (byIsolate.varies) { return byIsolate; }
-                    // Neither varies: a single time point, or a tree stored before these were
-                    // recorded. Either way there is nothing to ramp along.
-                    return {field: null, label: null, low: null, high: null, varies: false};
+                    var low = null, high = null;
+                    Object.keys(taxa).forEach(function (name) {
+                        var flask = taxa[name].flask;
+                        if (flask === null || flask === undefined) { return; }
+                        if (low === null || flask < low) { low = flask; }
+                        if (high === null || flask > high) { high = flask; }
+                    });
+                    return {low: low, high: high, varies: low !== null && high > low};
                 }
 
                 /* Blue through to red across the time points. A hue ramp rather than a
@@ -315,7 +307,7 @@
                     if (scheme === "status") {
                         return entry.population ? TIP_POPULATION : TIP_CLONE;
                     }
-                    if (scheme === "time") { return timeColor(entry[axis.field], axis); }
+                    if (scheme === "time") { return timeColor(entry.flask, axis); }
                     return TIP_PLAIN;
                 }
 
@@ -350,7 +342,7 @@
 
                     var values = [];
                     Object.keys(taxa).forEach(function (name) {
-                        var value = taxa[name][axis.field];
+                        var value = taxa[name].flask;
                         if (value !== null && value !== undefined && values.indexOf(value) < 0) {
                             values.push(value);
                         }
@@ -362,7 +354,7 @@
                        is unreadable and a ramp with its ends labelled is honest about being
                        approximate. */
                     if (values.length <= 8) {
-                        legendBox.innerHTML = axis.label + " " + values.map(function (value) {
+                        legendBox.innerHTML = "flask " + values.map(function (value) {
                             return swatch(timeColor(value, axis), value);
                         }).join("");
                         return;
@@ -371,7 +363,7 @@
                     for (var step = 0; step <= 10; step++) {
                         stops.push("hsl(" + Math.round(240 - 24 * step) + ", 70%, 50%)");
                     }
-                    legendBox.innerHTML = '<span class="phylo-legend-item">' + axis.label + " "
+                    legendBox.innerHTML = '<span class="phylo-legend-item">flask '
                         + axis.low
                         + '<span class="phylo-ramp" style="background:linear-gradient(to right,'
                         + stops.join(",") + ')"></span>' + axis.high + "</span>";
