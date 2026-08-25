@@ -53,20 +53,30 @@
         .phylo-stats > span { margin-right: 12px; }
         /* Swatch colours come from the same constants the tips are drawn with, set on the
            element, so a legend cannot describe a colour the tree is not using. */
-        .phylo-legend .phylo-swatch { display: inline-block; width: 10px; height: 10px;
-            margin: 0 4px 0 0; vertical-align: -1px; border: 1px solid #333; }
+        /* Stands for the symbol on the tree, so it carries no border either. */
+        .phylo-legend .phylo-swatch { display: inline-block; width: 11px; height: 11px;
+            margin: 0 4px 0 0; vertical-align: -1px; }
         .phylo-legend .phylo-ramp { display: inline-block; width: 90px; height: 10px;
             margin: 0 4px; vertical-align: -1px; border: 1px solid #333; }
         .phylo-legend .phylo-legend-item { margin-right: 12px; white-space: nowrap; }
-        #phylo-tree rect.phylo-tip { stroke: #333; stroke-width: 0.5px; }
+        /* No outline on either symbol. A stroke here is half a pixel of black around a
+           shape only a few pixels across, and since the fill is counter-scaled to hold its
+           size while the stroke is not, the two disagree as the view is zoomed and the
+           outline creeps over the colour it is meant to contain. Bigger symbols carry the
+           colour on their own. phylotree's own rules put a black stroke on both, so they are
+           overridden rather than merely not set. */
+        #phylo-tree rect.phylo-tip { stroke: none; }
+        #phylo-tree .node circle, #phylo-tree .internal-node circle {
+            stroke: none;
+            /* #CCC was readable only because it had a black ring; without one it vanishes. */
+            fill: #8a8a8a;
+        }
         /* Keep branch strokes a constant width on screen however far the view is zoomed.
            Zoom here scales the SVG against a fixed viewBox, so stroke-width is in user units
            and grows with everything else -- which means zooming in to resolve a one-step
            branch beside a two-hundred-step one thickens both equally and the short branch
            stays swallowed by its own line. */
         #phylo-tree path.branch,
-        #phylo-tree .node circle, #phylo-tree .node ellipse, #phylo-tree .node rect,
-        #phylo-tree rect.phylo-tip,
         #phylo-tree .tree-scale-bar line,
         #phylo-tree .tree-scale-bar path { vector-effect: non-scaling-stroke; }
 
@@ -238,7 +248,10 @@
 
                 var MIN_ZOOM = 0.2, MAX_ZOOM = 16;   // 20% to 1600%
 
-                var TIP_SIZE = 6;                    // square side, in tree units at 100%
+                // Bigger than they were: without an outline the fill is all there is, so the
+                // symbol has to be large enough to read as a colour rather than a speck.
+                var TIP_SIZE = 9;                    // square side, in tree units at 100%
+                var NODE_RADIUS = 4;                 // internal-node circle, same reason
                 var TIP_CLONE = "#4682b4";           // steelblue, phylotree's own node fill
                 var TIP_POPULATION = "#d95f02";      // orange: distinct from the blue for the
                                                      // commonest colour blindness as well
@@ -370,8 +383,8 @@
                     var axis = timeAxis();
                     Array.prototype.forEach.call(
                         host.querySelectorAll("rect.phylo-tip"), function (square) {
-                            square.setAttribute("fill",
-                                tipColor(square.getAttribute("data-tip"), axis));
+                            // Inline style, for the reason given where these are created.
+                            square.style.fill = tipColor(square.getAttribute("data-tip"), axis);
                         });
                     renderLegend(axis);
                 }
@@ -479,8 +492,11 @@
                             square.setAttribute("y", -side / 2);
                         });
                     Array.prototype.forEach.call(host.querySelectorAll("circle"), function (c) {
+                        // phylotree draws these at r=3; a node it means to hide gets 0, and
+                        // that has to stay 0 rather than being grown to NODE_RADIUS.
                         if (!c.hasAttribute("data-base-r")) {
-                            c.setAttribute("data-base-r", c.getAttribute("r") || 3);
+                            var drawn = Number(c.getAttribute("r"));
+                            c.setAttribute("data-base-r", drawn > 0 ? NODE_RADIUS : 0);
                         }
                         c.setAttribute("r", Number(c.getAttribute("data-base-r")) / zoom);
                     });
@@ -590,8 +606,12 @@
                             square.setAttribute("x", -TIP_SIZE / 2);
                             square.setAttribute("y", -TIP_SIZE / 2);
                             square.setAttribute("data-tip", node.data.name);
-                            square.setAttribute("fill",
-                                tipColor(node.data.name, timeAxis()));
+                            /* style.fill, not setAttribute("fill"). phylotree.css carries
+                               `.node rect { fill: steelblue }`, and a stylesheet beats a
+                               presentation attribute -- so setting the attribute left every
+                               square rendering steelblue however the scheme was set, while
+                               the attribute itself read correctly. An inline style wins. */
+                            square.style.fill = tipColor(node.data.name, timeAxis());
                         },
                         "edge-styler": function (element, edge) {
                             var name = edge.target.data.name;
