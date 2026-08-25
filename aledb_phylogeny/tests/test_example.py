@@ -192,7 +192,35 @@ class ExamplePageTestCase(TestCase):
         self.assertEqual(200, response.status_code)
         payload = response.json()
         self.assertEqual(1, payload["count"])
-        self.assertEqual("SNP", payload["mutations"][0]["type"])
+
+        # The rows are rendered server-side by core's own breseq table partial, so a mutation
+        # reads the same here as on the per-sample Mutations page. Assert on that markup
+        # rather than on a JSON list, which is what this endpoint used to return.
+        self.assertIn("breseq-table", payload["html"])
+        self.assertIn("SNP", payload["html"])
+        self.assertIn("thrA", payload["html"], "breseq's Gene column should be populated")
+
+    def test_branch_table_omits_the_frequency_column(self):
+        """A branch spans several samples, so there is no one frequency to report -- a Freq
+        column here would mean "in whichever sample sorted first"."""
+        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        node = next(name for name, ids in tree.branch_mutations.items()
+                    if name.startswith("n") and ids)
+        response = self.client.get("/phylogeny/branch/%s" % node,
+                                   {"ale_experiment_id": self.experiment.ale_id})
+        self.assertNotIn("breseq-freq", response.json()["html"])
+
+    def test_a_branch_with_no_mutations_says_so(self):
+        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        empty = [name for name in tree.taxon_key
+                 if not tree.branch_mutations.get(name)]
+        if not empty:
+            self.skipTest("every branch on this dataset carries a mutation")
+        response = self.client.get("/phylogeny/branch/%s" % empty[0],
+                                   {"ale_experiment_id": self.experiment.ale_id})
+        payload = response.json()
+        self.assertEqual(0, payload["count"])
+        self.assertIn("No mutations occurred on this branch", payload["html"])
 
     def test_terminal_branch_with_a_hyphenated_label_resolves(self):
         """A tip is named after its sample, and a sample imported from a filename that is not
