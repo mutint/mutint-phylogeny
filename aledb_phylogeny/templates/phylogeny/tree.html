@@ -35,6 +35,9 @@
         .phylo-row-label { width: 46px; margin: 0; font-weight: bold; color: #555;
                            font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
         .phylo-row .btn { margin: 0; }
+        /* margin-left:auto takes the free space in the flex row, putting Download at its
+           right end without a spacer element. */
+        .phylo-row-right { margin-left: auto; }
         #phylo-zoom-slider { width: 150px; margin: 0 4px; }
         #phylo-zoom-input { width: 72px; }
         #phylo-toolbar .phylo-hint { margin-right: 8px; }
@@ -117,13 +120,6 @@
                 <span><b>{{ tree.parsimony_score }}</b> steps</span>
                 <span>population samples
                     {% if tree.include_populations %}included{% else %}excluded{% endif %}</span>
-                <span>
-                    download:
-                    <a href="/phylogeny/download/tree?ale_experiment_id={{ ale_experiment_id }}">tree</a> |
-                    <a href="/phylogeny/download/genotypes?ale_experiment_id={{ ale_experiment_id }}">alignment</a> |
-                    <a href="/phylogeny/download/key?ale_experiment_id={{ ale_experiment_id }}">key</a> |
-                    <a href="#" id="phylo-download-svg">image (SVG)</a>
-                </span>
             </div>
 
             <div id="phylo-wrap">
@@ -139,6 +135,30 @@
                             <label style="font-weight: normal; margin-left: 4px;">
                                 <input type="checkbox" id="phylo-align"> Align tips
                             </label>
+                            <span class="btn-group phylo-row-right">
+                                <button type="button" class="btn btn-default btn-sm dropdown-toggle"
+                                        data-toggle="dropdown" aria-haspopup="true"
+                                        aria-expanded="false">
+                                    Download <span class="caret"></span>
+                                </button>
+                                {% comment %} Formats named as they actually are. The alignment
+                                   is PHYLIP, which is what gdtools PHYLOGENY writes and what
+                                   dnapars reads; the key is one "<id>_<TYPE>_<position>" per
+                                   line, plain text rather than CSV.
+
+                                   dropdown-menu-right so the menu hangs from the button's right
+                                   edge -- it sits at the end of the row, and a left-aligned menu
+                                   would open off the side of the panel. {% endcomment %}
+                                <ul class="dropdown-menu dropdown-menu-right">
+                                    <li><a href="#" id="phylo-download-png">Image (PNG)</a></li>
+                                    <li><a href="#" id="phylo-download-svg">Image (SVG)</a></li>
+                                    <li role="separator" class="divider"></li>
+                                    <li><a href="/phylogeny/download/tree?ale_experiment_id={{ ale_experiment_id }}">Tree (Newick)</a></li>
+                                    <li><a href="/phylogeny/download/genotypes?ale_experiment_id={{ ale_experiment_id }}">Alignment (PHYLIP)</a></li>
+                                    <li><a href="/phylogeny/download/fasta?ale_experiment_id={{ ale_experiment_id }}">Alignment (FASTA)</a></li>
+                                    <li><a href="/phylogeny/download/key?ale_experiment_id={{ ale_experiment_id }}">Mutation key (text)</a></li>
+                                </ul>
+                            </span>
                         </div>
                         <div class="phylo-row">
                             <label class="phylo-row-label">Zoom</label>
@@ -464,9 +484,50 @@
                     "visibility", "shape-rendering"
                 ];
 
-                function downloadSvg() {
+                /* Illustrator loses a label positioned by a transform plus a dx offset: it
+                   keeps one and drops the other, which leaves the labels back at their tips
+                   while the dashed tracers still run out to the alignment column -- the tree
+                   and its labels disagreeing. Browsers render it correctly, and the exported
+                   markup is identical to what is on screen, so this is the importer's fault
+                   rather than the file's; it is still ours to work around.
+
+                   So resolve each label's own translate and dx into plain x/y attributes and
+                   drop both. The arithmetic stays inside the label's parent group -- baking
+                   root coordinates while the element sits in a translated group would apply
+                   that group's shift twice.
+
+                   Only for a pure translation. A matrix carrying rotation or scale is left
+                   alone: the position could still be folded in, but the glyphs would need the
+                   same treatment and an unflattened label beats a mangled one. */
+                function flattenTextPosition(live, copy) {
+                    var list = live.transform && live.transform.baseVal;
+                    var consolidated = list && list.consolidate ? list.consolidate() : null;
+                    var m = consolidated ? consolidated.matrix : null;
+                    if (m && (Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6
+                              || Math.abs(m.a - 1) > 1e-6 || Math.abs(m.d - 1) > 1e-6)) {
+                        return;
+                    }
+                    var number = function (value) {
+                        var parsed = parseFloat(value);
+                        return isFinite(parsed) ? parsed : 0;
+                    };
+                    var x = number(live.getAttribute("x")) + number(live.getAttribute("dx"))
+                          + (m ? m.e : 0);
+                    var y = number(live.getAttribute("y")) + (m ? m.f : 0);
+                    copy.setAttribute("x", x);
+                    copy.setAttribute("y", y);
+                    copy.removeAttribute("dx");
+                    copy.removeAttribute("transform");
+                    // dy is left as it is: phylotree states it in em, which is a relative
+                    // offset Illustrator handles, and resolving it would need the font metrics.
+                }
+
+                /* Build the standalone SVG once; the SVG and PNG downloads are the same
+                   picture, differing only in what it is wrapped in. Returns null when there
+                   is no tree yet. */
+                function buildSvg() {
                     var svg = host.querySelector("svg");
-                    if (!svg) { return; }
+                    if (!svg) { return null; }
 
                     /* Export the tree, not the reader's place in it: drop the selection
                        highlight first, then put it back. */
@@ -490,37 +551,100 @@
                             // Hooks for this page's click handling; meaningless in a file.
                             copies[i].removeAttribute("data-branch");
                             copies[i].removeAttribute("data-base-r");
+                            if (source[i].tagName === "text") {
+                                flattenTextPosition(source[i], copies[i]);
+                            }
                         }
 
                         var viewBox = (svg.getAttribute("viewBox") || "").split(/\s+/);
+                        var width = viewBox.length === 4 ? Math.round(Number(viewBox[2])) : 0;
+                        var height = viewBox.length === 4 ? Math.round(Number(viewBox[3])) : 0;
                         clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
                         clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
-                        if (viewBox.length === 4) {
-                            clone.setAttribute("width", viewBox[2]);
-                            clone.setAttribute("height", viewBox[3]);
+                        if (width && height) {
+                            clone.setAttribute("width", width);
+                            clone.setAttribute("height", height);
                         }
 
-                        var text = '<?xml version="1.0" encoding="UTF-8"?>\n'
-                                 + new XMLSerializer().serializeToString(clone);
-                        var blob = new Blob([text], {type: "image/svg+xml;charset=utf-8"});
-                        var url = URL.createObjectURL(blob);
-                        var link = document.createElement("a");
-                        link.href = url;
-                        link.download = "phylogeny.svg";
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                        return {
+                            text: '<?xml version="1.0" encoding="UTF-8"?>\n'
+                                + new XMLSerializer().serializeToString(clone),
+                            width: width,
+                            height: height
+                        };
                     } finally {
                         selectedNode = keep;
                         highlight();
                     }
                 }
 
+                function save(blob, filename) {
+                    var url = URL.createObjectURL(blob);
+                    var link = document.createElement("a");
+                    link.href = url;
+                    link.download = filename;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                }
+
+                function downloadSvg() {
+                    var built = buildSvg();
+                    if (!built) { return; }
+                    save(new Blob([built.text], {type: "image/svg+xml;charset=utf-8"}),
+                         "phylogeny.svg");
+                }
+
+                /* Rasterised for use rather than at one pixel per tree unit. Actual size
+                   is 251px across on a small tree -- too small to put in anything -- so the
+                   longer side is aimed at PNG_TARGET_PX, which lands every tree in the
+                   1000-2000px range the eye and most documents want.
+
+                   Never below 1x: a tree big enough to already exceed the range is left alone
+                   rather than shrunk, because downscaling is what smears labels into grey.
+                   The SVG download is the one that is exactly actual size. */
+                var PNG_TARGET_PX = 1400;
+
+                function downloadPng() {
+                    var built = buildSvg();
+                    if (!built || !built.width || !built.height) { return; }
+
+                    var longest = Math.max(built.width, built.height);
+                    var scale = Math.max(1, PNG_TARGET_PX / longest);
+                    var width = Math.round(built.width * scale);
+                    var height = Math.round(built.height * scale);
+
+                    var image = new Image();
+                    image.onload = function () {
+                        var canvas = document.createElement("canvas");
+                        canvas.width = width;
+                        canvas.height = height;
+                        var context = canvas.getContext("2d");
+                        // A PNG keeps its transparency, and a tree drawn in #999 on nothing
+                        // arrives invisible wherever these get pasted.
+                        context.fillStyle = "#ffffff";
+                        context.fillRect(0, 0, width, height);
+                        context.drawImage(image, 0, 0, width, height);
+                        URL.revokeObjectURL(image.src);
+                        canvas.toBlob(function (blob) {
+                            if (blob) { save(blob, "phylogeny.png"); }
+                        }, "image/png");
+                    };
+                    image.onerror = function () { URL.revokeObjectURL(image.src); };
+                    image.src = URL.createObjectURL(
+                        new Blob([built.text], {type: "image/svg+xml;charset=utf-8"}));
+                }
+
                 document.getElementById("phylo-download-svg")
                         .addEventListener("click", function (event) {
                             event.preventDefault();
                             downloadSvg();
+                        });
+                document.getElementById("phylo-download-png")
+                        .addEventListener("click", function (event) {
+                            event.preventDefault();
+                            downloadPng();
                         });
 
                 document.getElementById("phylo-zoom-fit").addEventListener("click", function () {

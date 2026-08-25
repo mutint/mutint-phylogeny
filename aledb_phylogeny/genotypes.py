@@ -281,3 +281,49 @@ def to_phylip(matrix):
 def to_mutation_key(matrix):
     """One line per column, as breseq's ``cDiffEntry::to_key()`` renders it."""
     return "".join("%s\n" % column["key"] for column in matrix["columns"])
+
+
+_NEWICK_UNSAFE = set(" \t()[]{},:;'\"")
+
+
+def display_names(matrix):
+    """``{taxon: the name this sample is printed under}``.
+
+    Newick forbids whitespace, parentheses, commas, colons, semicolons and quotes in a name,
+    and sample labels contain several of them -- ``A1 F500 I1 R1`` has spaces. Emitting a
+    label verbatim does not error; it produces a tree that *parses* with the name silently
+    truncated at the first illegal character, which is how this was found.
+
+    So labels are sanitized, and any collision falls back to the ``S1``/``S2`` placeholder,
+    which is unique by construction. Two isolates really can share a description.
+
+    Lives here rather than beside the tree because the FASTA alignment writes the same names:
+    a header that matches its tip is what lets the two files be read together.
+    """
+    names = {}
+    taken = set()
+    for taxon in matrix["taxa"]:
+        label = matrix["labels"].get(taxon, taxon)
+        cleaned = "".join("_" if character in _NEWICK_UNSAFE else character
+                          for character in label).strip("_")
+        if not cleaned or cleaned in taken:
+            cleaned = taxon
+        taken.add(cleaned)
+        names[taxon] = cleaned
+    return names
+
+
+def to_fasta(matrix):
+    """The same alignment as FASTA, the other format ``write_genotype_sequence_file`` writes.
+
+    PHYLIP's ten-character limit is why that format uses the ``S1``/``S2`` placeholders;
+    FASTA has no such limit, so the headers carry the sample names -- the same ones the tree's
+    tips are labelled with, so an alignment and a tree can be read side by side. breseq writes
+    the title verbatim here too.
+    """
+    names = display_names(matrix)
+    lines = []
+    for taxon in matrix["taxa"]:
+        lines.append(">%s" % names.get(taxon, taxon))
+        lines.append(matrix["chars"][taxon])
+    return "\n".join(lines) + "\n"

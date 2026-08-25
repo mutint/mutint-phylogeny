@@ -261,6 +261,13 @@ class ExamplePageTestCase(TestCase):
         # and gdtools PHYLOGENY includes it too. Only the drawn tree prunes it.
         self.assertEqual("8 13", genotypes_response.content.decode().splitlines()[0])
 
+        fasta_response = self.client.get("/phylogeny/download/fasta", base)
+        self.assertEqual(200, fasta_response.status_code)
+        fasta_lines = fasta_response.content.decode().splitlines()
+        self.assertEqual(16, len(fasta_lines), "eight taxa, a header and a sequence each")
+        self.assertTrue(fasta_lines[0].startswith(">"))
+        self.assertEqual(13, len(fasta_lines[1]))
+
         key_response = self.client.get("/phylogeny/download/key", base)
         self.assertEqual(13, len(key_response.content.decode().splitlines()))
 

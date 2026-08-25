@@ -14,6 +14,6 @@ urlpatterns = [
     # dictionary key, never in a query or a path, so anything but "/" is safe here.
     re_path(r'^branch/(?P<node>[^/]+)$', aledb_phylogeny.views.branch,
             name='phylogeny_branch'),
-    re_path(r'^download/(?P<what>genotypes|tree|key)$', aledb_phylogeny.views.download,
+    re_path(r'^download/(?P<what>genotypes|fasta|tree|key)$', aledb_phylogeny.views.download,
             name='phylogeny_download'),
 ]

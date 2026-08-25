@@ -152,6 +152,8 @@ def download(request, what):
         matrix = genotypes.build_matrix(experiment.ale_id, tree.include_populations)
         if what == "genotypes":
             body, filename = genotypes.to_phylip(matrix), "phylogeny.genotypes.txt"
+        elif what == "fasta":
+            body, filename = genotypes.to_fasta(matrix), "phylogeny.genotypes.fasta"
         else:
             body, filename = genotypes.to_mutation_key(matrix), "phylogeny.mutation.key.txt"
 

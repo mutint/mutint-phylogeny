@@ -8,33 +8,6 @@ from aledb_phylogeny.models import PhylogeneticTree
 logger = logging.getLogger(__name__)
 
 
-_NEWICK_UNSAFE = set(" \t()[]{},:;'\"")
-
-
-def _display_names(matrix):
-    """``{taxon: name to print in the Newick}``.
-
-    Newick forbids whitespace, parentheses, commas, colons, semicolons and quotes in a name,
-    and sample labels contain several of them -- ``A1 F500 I1 R1`` has spaces. Emitting a label
-    verbatim does not error; it produces a tree that *parses* with the name silently truncated
-    at the first illegal character, which is how this was found.
-
-    So labels are sanitized, and any collision falls back to the ``S1``/``S2`` placeholder that
-    is unique by construction. Two isolates really can share a description.
-    """
-    names = {}
-    taken = set()
-    for taxon in matrix["taxa"]:
-        label = matrix["labels"].get(taxon, taxon)
-        cleaned = "".join("_" if character in _NEWICK_UNSAFE else character
-                          for character in label).strip("_")
-        if not cleaned or cleaned in taken:
-            cleaned = taxon
-        taken.add(cleaned)
-        names[taxon] = cleaned
-    return names
-
-
 def build_tree(ale_experiment_id, include_populations=True):
     """Infer the tree and return everything needed to store it, without touching the DB."""
     matrix = genotypes.build_matrix(ale_experiment_id, include_populations)
@@ -77,7 +50,7 @@ def build_tree(ale_experiment_id, include_populations=True):
         lengths[clade] = len(branch_sites.get(clade, []))
     lengths.pop(display_tree, None)  # the root has no branch above it
 
-    display = _display_names(matrix)
+    display = genotypes.display_names(matrix)
     newick, names = parsimony.to_newick(display_tree, lengths, labels=display)
 
     branch_mutations = {}
