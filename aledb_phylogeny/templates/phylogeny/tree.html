@@ -199,7 +199,7 @@
                     return MIN_ZOOM * Math.pow(MAX_ZOOM / MIN_ZOOM, v / 1000);
                 }
 
-                var natural = null;   // [width, height] of the laid-out tree
+                var drawn = null;     // last measured content box, in user units
                 var zoom = 1;
                 /* "Fit width" is a mode, not a one-off. The container is user-resizable, so a
                    fit that is not re-applied on resize goes stale the moment the box is
@@ -276,9 +276,7 @@
 
                 function applyZoom() {
                     var svg = host.querySelector("svg");
-                    if (!svg || !natural) { return; }
-                    svg.setAttribute("width", Math.round(natural[0] * zoom));
-                    svg.setAttribute("height", Math.round(natural[1] * zoom));
+                    if (!svg) { return; }
                     /* Node markers are drawn with a radius in user units, so they swell with
                        the view exactly as the strokes did. non-scaling-stroke fixes the
                        outline but not the radius, so counter-scale it: r / zoom keeps the
@@ -308,6 +306,34 @@
                         t.style.fontSize =
                             (Number(t.getAttribute("data-base-font")) / Math.max(1, zoom)) + "px";
                     });
+
+                    /* Re-frame on what is actually drawn, now that the labels have been
+                       resized. The viewBox used to be fixed at draw time, measured with
+                       full-size labels -- so as they shrank, the room they gave up turned
+                       into whitespace and the tree kept the same small share of an ever
+                       larger canvas. Radial showed it worst, because its labels radiate
+                       outward and dominate the box: the tree held 22% of the canvas at 100%
+                       and still only 22% at 800%, which reads as "the canvas grows, the tree
+                       does not".
+
+                       No feedback loop: the font depends only on `zoom`, the box only on the
+                       font, so the box is a function of zoom alone. */
+                    // contentBox, not `box`: `box` is the zoom percent input in the enclosing
+                    // scope, and `var` is function-scoped -- shadowing it here silently sent
+                    // the percentage to an SVGRect instead of the field, leaving it blank.
+                    var contentBox = svg.getBBox();
+                    var pad = 12;
+                    var x = Math.floor(contentBox.x - pad), y = Math.floor(contentBox.y - pad);
+                    var w = Math.max(1, Math.ceil(contentBox.width + pad * 2));
+                    var h = Math.max(1, Math.ceil(contentBox.height + pad * 2));
+                    svg.setAttribute("viewBox", x + " " + y + " " + w + " " + h);
+                    svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
+                    // width / viewBox = zoom, so the geometry -- which is fixed in user units
+                    // -- is magnified exactly `zoom` times, while the labels, already divided
+                    // by it, come out the same size on screen at every setting.
+                    svg.setAttribute("width", Math.round(w * zoom));
+                    svg.setAttribute("height", Math.round(h * zoom));
+                    drawn = [w, h];
 
                     slider.value = zoomToSlider(zoom);
                     // Never rewrite the box while it is being typed into -- doing so would
@@ -401,13 +427,6 @@
                        that barely overlapped the drawn content, which cropped the rectangular
                        tree slightly and made the radial one vanish outright. svg.getBBox() is
                        in the SVG's user space and covers the scale bar too. */
-                    var box = svg.getBBox();
-                    var pad = 12;
-                    var x = Math.floor(box.x - pad), y = Math.floor(box.y - pad);
-                    var w = Math.ceil(box.width + pad * 2), h = Math.ceil(box.height + pad * 2);
-                    svg.setAttribute("viewBox", x + " " + y + " " + w + " " + h);
-                    svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
-                    natural = [w, h];
                     if (fitMode) { fitWidth(); } else { applyZoom(); }
                     highlight();   // survive a layout change
 
@@ -426,10 +445,21 @@
                 }
 
                 function fitWidth() {
-                    if (!natural) { return; }
-                    // clientWidth already excludes a vertical scrollbar, so this cannot
-                    // oscillate between fitting and overflowing.
-                    setZoom(Math.max(0.2, (host.clientWidth - 4) / natural[0]));
+                    /* The content box depends on the zoom (labels are sized against it), so
+                       the width to fit is not known before choosing one. Converge instead:
+                       two or three passes settle it, since the box moves far less than the
+                       zoom does. clientWidth already excludes a vertical scrollbar, so this
+                       cannot oscillate between fitting and overflowing. */
+                    var target = host.clientWidth - 4;
+                    if (target <= 0) { return; }
+                    for (var pass = 0; pass < 4; pass++) {
+                        if (!drawn) { applyZoom(); }
+                        if (!drawn) { return; }
+                        var next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, target / drawn[0]));
+                        if (Math.abs(next - zoom) < 0.001) { break; }
+                        zoom = next;
+                        applyZoom();
+                    }
                 }
 
                 document.getElementById("phylo-zoom-in").addEventListener("click", function () {
