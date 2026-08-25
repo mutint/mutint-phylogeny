@@ -17,8 +17,17 @@
            the browser's own scrollbars move it. That is why `zoom` and `brush` are off: both
            bind wheel and drag handlers to the SVG, which swallow the page's scrolling and
            make the tree feel like it is dragging against you. */
-        #phylo-tree { overflow: auto; max-height: 72vh; border: 1px solid #ddd;
-                      background: #fff; resize: vertical; }
+        /* A fixed viewport that the tree scrolls inside, and the drag handle is the only
+           thing that ever changes its size. The height has to be stated: without it the pane
+           is sized by its content, so it reflowed every time the SVG did -- growing as the
+           tree was zoomed, which is not the pane's business.
+
+           min/max bound the drag alone. 100000px rather than a merely large number: a fifty
+           tip tree stands about 1200px at 100%, so at the 1600% zoom ceiling it wants nearly
+           20000px, and a maximum a real tree could reach would quietly stop the drag short.
+           The old 72vh capped it well short of even one screen. */
+        #phylo-tree { overflow: auto; height: 600px; min-height: 200px; max-height: 100000px;
+                      border: 1px solid #ddd; background: #fff; resize: vertical; }
         #phylo-toolbar { margin-bottom: 8px; }
         /* Two rows, Zoom lowest so it sits against the panel it acts on. */
         .phylo-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
