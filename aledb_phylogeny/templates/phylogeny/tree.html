@@ -269,15 +269,39 @@
                    quantity that can exist. Relabelling alone is not enough: d3 chooses the
                    tick *values*, and on a short tree it picks halves, which would render as
                    "1, 1, 2, 2". Those ticks are dropped rather than rounded. */
-                function integerScaleBar() {
+                function integerScaleBar(rendered) {
                     var bar = host.querySelector(".tree-scale-bar");
                     if (!bar) { return; }                    // radial: no scale bar drawn
+
+                    var axis = rendered && rendered.draw_scale_bar;
+                    var scale = (axis && axis.scale) ? axis.scale() : null;
+                    var invertible = scale && scale.invert;
+
+                    /* Judge a tick by where it sits, not by what it says. The printed text is
+                       phylotree's hardcoded d3 ".2f" ("5.00"), and the origin tick is printed
+                       blank, so text alone cannot tell an unlabelled tick from a missing one.
+                       A tick is kept when a whole number lands on its pixel. */
                     Array.prototype.forEach.call(bar.querySelectorAll("g.tick"), function (tick) {
                         var text = tick.querySelector("text");
                         if (!text) { return; }
+                        var value;
+                        var match = /translate\(([-0-9.]+)/.exec(tick.getAttribute("transform") || "");
+                        if (invertible && match) {
+                            var at = parseFloat(match[1]);
+                            value = scale.invert(at);
+                            var rounded = Math.round(value);
+                            // Within a pixel and a half of a whole number: the axis offsets
+                            // its ticks by half a pixel, so exact equality never holds.
+                            if (Math.abs(scale(rounded) - at) > 1.5) {
+                                tick.parentNode.removeChild(tick);
+                                return;
+                            }
+                            text.textContent = rounded === 0 ? "" : String(rounded);
+                            return;
+                        }
                         var label = text.textContent.trim();
-                        if (!label) { return; }              // the origin tick, left unlabelled
-                        var value = parseFloat(label);
+                        if (!label) { return; }
+                        value = parseFloat(label);
                         if (!isFinite(value)) { return; }
                         if (Math.abs(value - Math.round(value)) > 1e-9) {
                             tick.parentNode.removeChild(tick);
@@ -285,6 +309,38 @@
                             text.textContent = String(Math.round(value));
                         }
                     });
+
+                    /* phylotree picks its tick count from the font --
+                       `width / (shown_font_size * label length * 2)` -- so from 12px up it can
+                       fall to a single tick at the origin, which it prints blank. The bar is
+                       then a line with no number on it and says nothing at all. Add the far
+                       end rather than labelling the origin tick with the maximum, which would
+                       put the tree's whole length at the point where it is zero. */
+                    var labelled = Array.prototype.filter.call(
+                        bar.querySelectorAll("g.tick text"),
+                        function (t) { return t.textContent.trim(); });
+                    if (labelled.length || !scale) { return; }
+
+                    var domain = scale.domain();
+                    var top = Math.round(domain[domain.length - 1]);
+                    if (!(top > 0)) { return; }
+
+                    var NS = "http://www.w3.org/2000/svg";
+                    var group = document.createElementNS(NS, "g");
+                    group.setAttribute("class", "tick");
+                    group.setAttribute("transform", "translate(" + scale(top) + ",0)");
+                    var line = document.createElementNS(NS, "line");
+                    line.setAttribute("stroke", "currentColor");
+                    line.setAttribute("y2", "-6");
+                    var text = document.createElementNS(NS, "text");
+                    text.setAttribute("y", "-9");
+                    text.setAttribute("dy", "0em");
+                    text.setAttribute("fill", "currentColor");
+                    text.setAttribute("text-anchor", "middle");
+                    text.textContent = String(top);
+                    group.appendChild(line);
+                    group.appendChild(text);
+                    bar.appendChild(group);
                 }
 
                 function applyZoom() {
@@ -419,6 +475,9 @@
                         "show-scale": !radial && scaled,
                         "internal-names": false,
                         "font-size": fontSize,
+                        // Raised so spacing_x below is allowed to open the rows up; it
+                        // refuses any value above this bound.
+                        "maximum-per-node-spacing": 80,
                         "left-right-spacing": radial ? "fit-to-size" : "fixed-step",
                         "top-bottom-spacing": radial ? "fit-to-size" : "fixed-step",
                         "edge-styler": function (element, edge) {
@@ -433,7 +492,21 @@
                         }
                     });
                     host.appendChild(rendered.show());
-                    integerScaleBar();
+
+                    /* phylotree clamps the drawn font to the row height --
+                       `shown_font_size = Math.min(font_size, scales[0])`, and rows are 14px by
+                       default -- so anything above 14 was silently ignored and the larger
+                       options did nothing at all. Open the rows up to match, then redraw:
+                       spacing_x alone updates the internals (shown_font_size really does
+                       become 18) but leaves the drawn text at its old size until update()
+                       runs. Order matters -- update() redraws the scale bar, so the integer
+                       labels below have to be applied after it, not before. */
+                    if (fontSize > 14 && rendered.spacing_x) {
+                        rendered.spacing_x(fontSize + 6);
+                        rendered.update();
+                    }
+
+                    integerScaleBar(rendered);
 
                     /* phylotree does not resize the <svg> to the layout it just produced, so
                        at a fixed step the tree overflows and is clipped. Measure what was
