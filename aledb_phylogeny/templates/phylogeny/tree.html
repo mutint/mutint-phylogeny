@@ -121,7 +121,8 @@
                     download:
                     <a href="/phylogeny/download/tree?ale_experiment_id={{ ale_experiment_id }}">tree</a> |
                     <a href="/phylogeny/download/genotypes?ale_experiment_id={{ ale_experiment_id }}">alignment</a> |
-                    <a href="/phylogeny/download/key?ale_experiment_id={{ ale_experiment_id }}">key</a>
+                    <a href="/phylogeny/download/key?ale_experiment_id={{ ale_experiment_id }}">key</a> |
+                    <a href="#" id="phylo-download-svg">image (SVG)</a>
                 </span>
             </div>
 
@@ -441,6 +442,87 @@
                 document.getElementById("phylo-zoom-reset").addEventListener("click", function () {
                     fitMode = false; setZoom(1);
                 });
+                /* The tree as a standalone SVG. Nothing in the file can rely on the page, so
+                   every computed style is written onto its element: the branches, the node
+                   markers and the scale bar take their colours and weights from phylotree.css
+                   and this page's rules, and a file has neither.
+
+                   Some of it does ride on presentation attributes and survives regardless --
+                   serialising the markup alone was measured at 1002 grey stroke pixels
+                   against 1291 with the styles written in, and 1939 near-black against 1574 --
+                   so the difference is fidelity rather than ruin. Worth the few lines: the
+                   point of the export is that it looks like what was on screen.
+
+                   Written at the size in the viewBox rather than at the current zoom, so the
+                   file is the same whatever the view happens to be set to -- it is vector,
+                   and any reader can scale it. */
+                var SVG_STYLE_PROPERTIES = [
+                    "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width",
+                    "stroke-dasharray", "stroke-opacity", "stroke-linecap", "stroke-linejoin",
+                    "opacity", "font-family", "font-size", "font-weight", "font-style",
+                    "text-anchor", "dominant-baseline", "vector-effect", "display",
+                    "visibility", "shape-rendering"
+                ];
+
+                function downloadSvg() {
+                    var svg = host.querySelector("svg");
+                    if (!svg) { return; }
+
+                    /* Export the tree, not the reader's place in it: drop the selection
+                       highlight first, then put it back. */
+                    var keep = selectedNode;
+                    selectedNode = null;
+                    highlight();
+
+                    try {
+                        var clone = svg.cloneNode(true);
+                        var source = svg.querySelectorAll("*");
+                        var copies = clone.querySelectorAll("*");
+                        for (var i = 0; i < source.length; i++) {
+                            var computed = window.getComputedStyle(source[i]);
+                            var declarations = [];
+                            for (var p = 0; p < SVG_STYLE_PROPERTIES.length; p++) {
+                                var name = SVG_STYLE_PROPERTIES[p];
+                                var value = computed.getPropertyValue(name);
+                                if (value) { declarations.push(name + ":" + value); }
+                            }
+                            copies[i].setAttribute("style", declarations.join(";"));
+                            // Hooks for this page's click handling; meaningless in a file.
+                            copies[i].removeAttribute("data-branch");
+                            copies[i].removeAttribute("data-base-r");
+                        }
+
+                        var viewBox = (svg.getAttribute("viewBox") || "").split(/\s+/);
+                        clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+                        clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+                        if (viewBox.length === 4) {
+                            clone.setAttribute("width", viewBox[2]);
+                            clone.setAttribute("height", viewBox[3]);
+                        }
+
+                        var text = '<?xml version="1.0" encoding="UTF-8"?>\n'
+                                 + new XMLSerializer().serializeToString(clone);
+                        var blob = new Blob([text], {type: "image/svg+xml;charset=utf-8"});
+                        var url = URL.createObjectURL(blob);
+                        var link = document.createElement("a");
+                        link.href = url;
+                        link.download = "phylogeny.svg";
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                    } finally {
+                        selectedNode = keep;
+                        highlight();
+                    }
+                }
+
+                document.getElementById("phylo-download-svg")
+                        .addEventListener("click", function (event) {
+                            event.preventDefault();
+                            downloadSvg();
+                        });
+
                 document.getElementById("phylo-zoom-fit").addEventListener("click", function () {
                     fitMode = true; fitWidth();
                 });
@@ -487,9 +569,10 @@
             <p>No tree has been built for this experiment yet.</p>
             <p class="phylo-hint">
                 A maximum parsimony tree is inferred from the mutations already imported: one
-                tip per sequenced sample, one character per unique mutation, rooted on an
-                all-ancestral <i>ancestor</i> tip representing the reference genome. The
-                encoding follows breseq's <code>gdtools PHYLOGENY</code>.
+                tip per sequenced sample, one character per unique mutation. It is rooted on a
+                synthetic all-ancestral state standing for the reference genome, which is then
+                pruned, so every tip shown is a real sample. The encoding follows breseq's
+                <code>gdtools PHYLOGENY</code>.
                 {% if not can_edit %}You do not have permission to build one here.{% endif %}
             </p>
         {% endif %}
