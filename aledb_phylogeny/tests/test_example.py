@@ -327,3 +327,61 @@ class RebuildCommandTestCase(TestCase):
 
         with self.assertRaises(CommandError):
             call_command("rebuild_phylogeny", 999999, stdout=StringIO())
+
+
+class SequenceRenameHookTestCase(TestCase):
+    """What this plugin has to correct when core renames an experiment's contigs.
+
+    Core rewrites the mutations; the stored tree is this plugin's own derived data and is
+    core's blind spot. Most of it survives -- every blob holds Mutation ids -- but the
+    character matrix is ordered by `reseq_reference` and `site_mutation_ids` is a positional
+    list, so a rename can leave the indices pointing at the wrong sites.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        User.objects.create(username="admin", email="a@e.com", is_active=True,
+                            is_superuser=True)
+        call_command("load_example", DATASET, stdout=StringIO(), stderr=StringIO())
+        cls.experiment = AleExperiment.objects.get(name=DATASET)
+
+    def test_the_hook_is_registered(self):
+        """Registered in AppConfig.ready(), so a deployment gets it with no configuration."""
+        from aledb_common import plugin_registry
+        from aledb_phylogeny.util import resync_after_rename
+
+        self.assertIn(resync_after_rename, plugin_registry._sequence_rename_hooks)
+
+    def test_an_existing_tree_is_rebuilt(self):
+        from aledb_phylogeny.util import rebuild_phylogeny, resync_after_rename
+
+        rebuild_phylogeny(self.experiment.ale_id)
+        before = PhylogeneticTree.objects.get(ale_experiment=self.experiment)
+
+        resync_after_rename(self.experiment.ale_id, {"SYN001": "NC_SYN.1"})
+
+        after = PhylogeneticTree.objects.get(ale_experiment=self.experiment)
+        self.assertNotEqual(before.pk, after.pk)          # delete-and-recompute, as designed
+        self.assertEqual(before.n_taxa, after.n_taxa)
+        self.assertEqual(before.parsimony_score, after.parsimony_score)
+
+    def test_the_populations_setting_survives_the_rebuild(self):
+        """Rebuilding must not quietly re-include population samples someone excluded."""
+        from aledb_phylogeny.util import rebuild_phylogeny, resync_after_rename
+
+        rebuild_phylogeny(self.experiment.ale_id, include_populations=False)
+
+        resync_after_rename(self.experiment.ale_id, {"SYN001": "NC_SYN.1"})
+
+        tree = PhylogeneticTree.objects.get(ale_experiment=self.experiment)
+        self.assertFalse(tree.include_populations)
+
+    def test_no_tree_means_nothing_to_correct(self):
+        """A rename must not conjure derived data nobody asked for -- the tree is built on
+        request, and `get_tree` deliberately does not build on demand."""
+        from aledb_phylogeny.util import resync_after_rename
+
+        PhylogeneticTree.objects.all().delete()
+
+        self.assertIsNone(resync_after_rename(self.experiment.ale_id, {"a": "b"}))
+        self.assertEqual(0, PhylogeneticTree.objects.count())

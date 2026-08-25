@@ -107,6 +107,34 @@ def rebuild_phylogeny(ale_experiment_id, include_populations=True):
     )
 
 
+def resync_after_rename(ale_experiment_id, renames):
+    """Rebuild the stored tree after core renames an experiment's contigs.
+
+    Registered on `aledb_common.plugin_registry.register_sequence_rename_hook`. Core rewrites
+    everything it owns -- `Mutation.reseq_reference`, the verbatim `gd_data`, the evidence
+    rows -- but what this plugin *derived* from those names is its own to correct.
+
+    Most of the stored tree survives a rename untouched: `taxon_key`, `branch_mutations` and
+    `site_mutation_ids` all hold Mutation **ids**, and ids do not move. What does not survive
+    is ordering. The character matrix is built `order_by("reseq_reference", "position", "id")`
+    and `site_mutation_ids` is a positional list, so renaming one contig can move its columns
+    relative to another's and leave every index off by some amount. A single-contig experiment
+    is unaffected; a multi-contig one silently attributes sites to the wrong column.
+
+    Rebuilding whole is this plugin's own contract for exactly this reason -- see
+    `PhylogeneticTree`'s docstring -- and it is cheaper than reasoning about which renames
+    perturb the order.
+
+    Only when a tree already exists. A rename must not conjure derived data nobody asked for,
+    and `get_tree` deliberately does not build on demand.
+    """
+    tree = get_tree(ale_experiment_id)
+    if tree is None:
+        return None
+    return rebuild_phylogeny(ale_experiment_id,
+                             include_populations=tree.include_populations)
+
+
 def get_tree(ale_experiment_id):
     return PhylogeneticTree.objects.filter(
         ale_experiment__ale_id=ale_experiment_id).first()

@@ -9,7 +9,10 @@ class PhylogenyConfig(AppConfig):
     def ready(self):
         from django.urls import re_path, include
         from aledb_common.example_registry import register_example_dataset
-        from aledb_common.plugin_registry import register_plugin_urlpatterns
+        from aledb_common.plugin_registry import (
+            register_plugin_urlpatterns,
+            register_sequence_rename_hook,
+        )
         from aledb_common.about_registry import register_about_section
         from aledb_common.nav_registry import EXPERIMENT_SECTION, register_nav_item
 
@@ -26,6 +29,14 @@ class PhylogenyConfig(AppConfig):
         # No register_post_experiment_hook: the tree is built on request, not on import.
         # No register_export_handler either -- this plugin derives no new mutation type, it
         # rearranges the ones already there.
+        #
+        # A rename hook, though, because the matrix is ordered by `reseq_reference` and
+        # `site_mutation_ids` is a positional list: renaming a contig can move columns and
+        # leave the stored indices pointing at the wrong sites. Unlike the post-experiment
+        # hook this one isolates failures, so rebuilding here cannot fail someone's upload.
+        from aledb_phylogeny.util import resync_after_rename
+
+        register_sequence_rename_hook(resync_after_rename)
 
         # A tree needs lineages that share some mutations and not others. fixation's two ALEs
         # would draw a star, which demonstrates nothing. See examples/phylogeny/README.md.
