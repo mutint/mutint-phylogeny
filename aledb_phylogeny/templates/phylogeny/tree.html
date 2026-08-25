@@ -121,10 +121,6 @@
                     <div id="phylo-toolbar">
                         <div class="phylo-row">
                             <label class="phylo-row-label">View</label>
-                            <select id="phylo-layout" class="input-sm">
-                                <option value="rectangular">Rectangular</option>
-                                <option value="radial">Radial</option>
-                            </select>
                             <select id="phylo-lengths" class="input-sm"
                                     title="Equal lengths make a short branch as visible as a long one">
                                 <option value="scaled">Branch length = mutations</option>
@@ -258,7 +254,7 @@
                    "1, 1, 2, 2". Those ticks are dropped rather than rounded. */
                 function integerScaleBar() {
                     var bar = host.querySelector(".tree-scale-bar");
-                    if (!bar) { return; }                    // radial: no scale bar drawn
+                    if (!bar) { return; }        // none drawn when lengths are not to scale
                     Array.prototype.forEach.call(bar.querySelectorAll("g.tick"), function (tick) {
                         var text = tick.querySelector("text");
                         if (!text) { return; }
@@ -288,52 +284,20 @@
                         c.setAttribute("r", Number(c.getAttribute("data-base-r")) / zoom);
                     });
 
-                    /* Labels keep a constant size on screen from 100% upward. Zoom scales
-                       the SVG against a fixed viewBox, so text grew with the tree and zooming
-                       never separated crowded labels -- measured on the 51-tip LTEE tree in
-                       radial layout, 104 overlapping label pairs at 1x, 4x and 8x alike.
-                       Holding the font while the geometry grows clears them: 18 pairs at 4x,
-                       none at 8x.
+                    /* The tree is measured once, at draw time, and zoom is a plain uniform
+                       scale over it: everything -- geometry, labels, the gaps between them --
+                       grows by the same factor, so a label cannot drift away from its tip.
 
-                       Only from 100% up: below it the divisor would enlarge the font in user
-                       units, pushing labels outside the viewBox measured at draw time and
-                       clipping them. Zoomed out, text shrinking with the tree is wanted. */
-                    Array.prototype.forEach.call(host.querySelectorAll("text"), function (t) {
-                        if (!t.hasAttribute("data-base-font")) {
-                            t.setAttribute("data-base-font",
-                                parseFloat(window.getComputedStyle(t).fontSize) || 14);
-                        }
-                        t.style.fontSize =
-                            (Number(t.getAttribute("data-base-font")) / Math.max(1, zoom)) + "px";
-                    });
-
-                    /* Re-frame on what is actually drawn, now that the labels have been
-                       resized. The viewBox used to be fixed at draw time, measured with
-                       full-size labels -- so as they shrank, the room they gave up turned
-                       into whitespace and the tree kept the same small share of an ever
-                       larger canvas. Radial showed it worst, because its labels radiate
-                       outward and dominate the box: the tree held 22% of the canvas at 100%
-                       and still only 22% at 800%, which reads as "the canvas grows, the tree
-                       does not".
-
-                       No feedback loop: the font depends only on `zoom`, the box only on the
-                       font, so the box is a function of zoom alone. */
-                    // contentBox, not `box`: `box` is the zoom percent input in the enclosing
-                    // scope, and `var` is function-scoped -- shadowing it here silently sent
-                    // the percentage to an SVGRect instead of the field, leaving it blank.
-                    var contentBox = svg.getBBox();
-                    var pad = 12;
-                    var x = Math.floor(contentBox.x - pad), y = Math.floor(contentBox.y - pad);
-                    var w = Math.max(1, Math.ceil(contentBox.width + pad * 2));
-                    var h = Math.max(1, Math.ceil(contentBox.height + pad * 2));
-                    svg.setAttribute("viewBox", x + " " + y + " " + w + " " + h);
-                    svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
-                    // width / viewBox = zoom, so the geometry -- which is fixed in user units
-                    // -- is magnified exactly `zoom` times, while the labels, already divided
-                    // by it, come out the same size on screen at every setting.
-                    svg.setAttribute("width", Math.round(w * zoom));
-                    svg.setAttribute("height", Math.round(h * zoom));
-                    drawn = [w, h];
+                       Holding the labels at a constant size while the tree grew was tried and
+                       reverted. phylotree offsets each label from its tip by a fixed number of
+                       user units (dx = 4.62 here), and that offset scales whatever the text
+                       does -- so at 800% the label sat ~37px from a tip it was drawn 5px from,
+                       and the viewBox then had to be re-measured on every zoom to stop the
+                       vacated room becoming whitespace. Two compensations for one effect, and
+                       the tree came apart at the seams. */
+                    if (!drawn) { return; }
+                    svg.setAttribute("width", Math.round(drawn[0] * zoom));
+                    svg.setAttribute("height", Math.round(drawn[1] * zoom));
 
                     slider.value = zoomToSlider(zoom);
                     // Never rewrite the box while it is being typed into -- doing so would
@@ -346,7 +310,6 @@
                 function draw() {
                     host.innerHTML = "";
 
-                    var radial = document.getElementById("phylo-layout").value === "radial";
                     var align = document.getElementById("phylo-align").checked;
                     /* Equal branch lengths, for trees where one lineage carries hundreds of
                        mutations and its neighbour carries one -- proportionally, the short
@@ -391,16 +354,15 @@
                            and works, so the entry is withdrawn rather than left as a menu
                            item that does nothing. */
                         hide: false,
-                        "is-radial": radial,
                         "align-tips": align,
                         // Always laid out proportionally; "equal" is expressed in the Newick
                         // above. The scale bar is withdrawn when the lengths are no longer
                         // mutation counts, rather than left implying a scale that is gone.
                         scaling: true,
-                        "show-scale": !radial && scaled,
+                        "show-scale": scaled,
                         "internal-names": false,
-                        "left-right-spacing": radial ? "fit-to-size" : "fixed-step",
-                        "top-bottom-spacing": radial ? "fit-to-size" : "fixed-step",
+                        "left-right-spacing": "fixed-step",
+                        "top-bottom-spacing": "fixed-step",
                         "edge-styler": function (element, edge) {
                             var name = edge.target.data.name;
                             element.classed("branch", true)
@@ -422,11 +384,18 @@
                     var svg = host.querySelector("svg");
                     /* Measure the SVG, NOT its container group. A group's getBBox() is in that
                        group's own coordinate system, before its own transform is applied, and
-                       phylotree translates the container -- by ~14px laid out rectangularly,
-                       but ~94px radially. Using the group's box therefore produced a viewBox
-                       that barely overlapped the drawn content, which cropped the rectangular
-                       tree slightly and made the radial one vanish outright. svg.getBBox() is
-                       in the SVG's user space and covers the scale bar too. */
+                       phylotree translates the container, so the group's box produced a
+                       viewBox that barely overlapped the drawn content and cropped the tree.
+                       svg.getBBox() is in the SVG's user space and covers the scale bar too. */
+                    var box = svg.getBBox();
+                    var pad = 12;
+                    var x = Math.floor(box.x - pad), y = Math.floor(box.y - pad);
+                    var w = Math.max(1, Math.ceil(box.width + pad * 2));
+                    var h = Math.max(1, Math.ceil(box.height + pad * 2));
+                    svg.setAttribute("viewBox", x + " " + y + " " + w + " " + h);
+                    svg.setAttribute("preserveAspectRatio", "xMinYMin meet");
+                    drawn = [w, h];
+
                     if (fitMode) { fitWidth(); } else { applyZoom(); }
                     highlight();   // survive a layout change
 
@@ -445,21 +414,13 @@
                 }
 
                 function fitWidth() {
-                    /* The content box depends on the zoom (labels are sized against it), so
-                       the width to fit is not known before choosing one. Converge instead:
-                       two or three passes settle it, since the box moves far less than the
-                       zoom does. clientWidth already excludes a vertical scrollbar, so this
-                       cannot oscillate between fitting and overflowing. */
+                    // The content box is fixed at draw time, so one division is exact -- no
+                    // need to converge on it. clientWidth already excludes a vertical
+                    // scrollbar, so this cannot oscillate between fitting and overflowing.
+                    if (!drawn) { return; }
                     var target = host.clientWidth - 4;
                     if (target <= 0) { return; }
-                    for (var pass = 0; pass < 4; pass++) {
-                        if (!drawn) { applyZoom(); }
-                        if (!drawn) { return; }
-                        var next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, target / drawn[0]));
-                        if (Math.abs(next - zoom) < 0.001) { break; }
-                        zoom = next;
-                        applyZoom();
-                    }
+                    setZoom(target / drawn[0]);
                 }
 
                 document.getElementById("phylo-zoom-in").addEventListener("click", function () {
@@ -505,8 +466,6 @@
                 }
                 if (window.ResizeObserver) { new ResizeObserver(onResize).observe(host); }
                 window.addEventListener("resize", onResize);
-                document.getElementById("phylo-layout")
-                        .addEventListener("change", draw);
                 document.getElementById("phylo-lengths")
                         .addEventListener("change", draw);
                 document.getElementById("phylo-align")
