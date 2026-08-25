@@ -819,14 +819,22 @@
                          "phylogeny.svg");
                 }
 
-                /* Rasterised for use rather than at one pixel per tree unit. Actual size
-                   is 251px across on a small tree -- too small to put in anything -- so the
-                   longer side is aimed at PNG_TARGET_PX, which lands every tree in the
+                /* Rasterised for use rather than at one pixel per tree unit. Actual size is
+                   251px across on a small tree -- too small to put in anything -- so the
+                   longer side is aimed at PNG_TARGET_PX, which lands most trees in the
                    1000-2000px range the eye and most documents want.
 
-                   Never below 1x: a tree big enough to already exceed the range is left alone
-                   rather than shrunk, because downscaling is what smears labels into grey.
-                   The SVG download is the one that is exactly actual size. */
+                   The scale is the largest of three, never the smallest:
+
+                     1        never downscale. A tree already past the range is left alone
+                              rather than shrunk, because downscaling smears labels into grey.
+                     autoscale  what it takes to reach PNG_TARGET_PX.
+                     zoom     what is on screen right now. Having zoomed in to read something
+                              is a statement about the size wanted, so the export follows it
+                              rather than second-guessing back down to the target.
+
+                   The SVG download is the one that is always exactly actual size; it is
+                   vector, so it does not need the help. */
                 var PNG_TARGET_PX = 1400;
 
                 function downloadPng() {
@@ -834,7 +842,8 @@
                     if (!built || !built.width || !built.height) { return; }
 
                     var longest = Math.max(built.width, built.height);
-                    var scale = Math.max(1, PNG_TARGET_PX / longest);
+                    var autoscale = PNG_TARGET_PX / longest;
+                    var scale = Math.max(1, autoscale, zoom);
                     var width = Math.round(built.width * scale);
                     var height = Math.round(built.height * scale);
 
