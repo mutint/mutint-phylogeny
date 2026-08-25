@@ -77,6 +77,26 @@ class ExampleDatasetTestCase(TestCase):
             self.assertEqual(1, len(ids),
                              "branch %s carries %d mutations, expected 1" % (name, len(ids)))
 
+    def test_tips_carry_their_population_status(self):
+        """The tips are drawn as squares coloured by this, so it has to reach the tree.
+
+        The dataset has exactly one population sample -- ALE 1's flask 500, marked with -p in
+        its .gd COMMAND line -- and six clonal ones.
+        """
+        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        statuses = [entry["population"] for entry in tree.taxon_key.values()]
+        self.assertEqual(7, len(statuses), "every tip is answered")
+        self.assertEqual(1, sum(1 for value in statuses if value),
+                         "one population sample in this dataset")
+        self.assertEqual(6, sum(1 for value in statuses if not value))
+
+        population = [name for name, entry in tree.taxon_key.items() if entry["population"]]
+        self.assertEqual(["A1_F500_I1_R1"], population)
+
+    def test_excluding_populations_leaves_only_clones(self):
+        tree = util.rebuild_phylogeny(self.experiment.ale_id, include_populations=False)
+        self.assertFalse(any(entry["population"] for entry in tree.taxon_key.values()))
+
     def test_the_ancestor_is_not_shown(self):
         """It roots the tree and is then pruned: it is a synthetic all-ancestral row standing
         for the reference genome, never a sequenced sample, so it is not a tip anyone should

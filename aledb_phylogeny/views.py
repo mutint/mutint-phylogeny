@@ -1,4 +1,3 @@
-import json
 import logging
 import time
 
@@ -68,8 +67,12 @@ def phylogeny(request):
             "can_edit": can_edit,
             "tree": tree,
             "newick": tree.newick if tree else "",
-            "branch_counts": json.dumps(branch_labels),
-            "taxon_key": json.dumps(tree.taxon_key if tree else {}),
+            # Handed to the template as objects, not as JSON text. The `json_script` filter
+            # does the encoding; dumping first meant the page parsed a *string* back out and
+            # every lookup into it came up undefined -- which is why the per-branch mutation
+            # count never reached its tooltip.
+            "branch_counts": branch_labels,
+            "taxon_key": tree.taxon_key if tree else {},
             # Default the toggle to whatever the stored tree used, so rebuilding does not
             # silently change the question being asked.
             "include_populations": tree.include_populations if tree else True,

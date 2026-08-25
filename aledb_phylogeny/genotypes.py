@@ -198,6 +198,14 @@ def build_matrix(ale_experiment_id, include_populations=True):
 
     taxa = [ANCESTOR_TAXON]
     labels = {ANCESTOR_TAXON: "ancestor"}
+    # Whether each taxon is a population sample. Already known here -- it is the same field
+    # the include/exclude toggle filters on -- so the tree can mark its tips without another
+    # trip to the database. The ancestor is synthetic and neither, but it is pruned before
+    # anything is drawn, so it never needs an answer.
+    populations = {ANCESTOR_TAXON: None}
+    # Flask number is ALEdb's time axis -- see the fixation plugin, which reads it the same
+    # way. Carried so the tree can colour its tips by time point.
+    flasks = {ANCESTOR_TAXON: None}
     states = {ANCESTOR_TAXON: [parsimony.ANCESTRAL] * nsites}
     chars = {ANCESTOR_TAXON: "".join(_ancestral_char(c, reference) for c in columns)}
 
@@ -205,6 +213,10 @@ def build_matrix(ale_experiment_id, include_populations=True):
         taxon = "S%d" % position
         taxa.append(taxon)
         labels[taxon] = sample.ale_flask_isolate_str
+        isolate = sample.tech_rep.isolate if sample.tech_rep else None
+        populations[taxon] = bool(isolate.is_population) if isolate else False
+        flask = isolate.flask if isolate else None
+        flasks[taxon] = flask.flask_number if flask else None
         sample_states = []
         sample_chars = []
         sample_regions = regions.get(sample.id, [])
@@ -217,7 +229,8 @@ def build_matrix(ale_experiment_id, include_populations=True):
         chars[taxon] = "".join(sample_chars)
 
     return {"taxa": taxa, "labels": labels, "states": states,
-            "chars": chars, "columns": columns,
+            "chars": chars, "columns": columns, "populations": populations,
+            "flasks": flasks,
             "sample_ids": {("S%d" % i): s.id for i, s in enumerate(samples, start=1)}}
 
 
