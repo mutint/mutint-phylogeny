@@ -66,6 +66,12 @@
            colour on their own. phylotree's own rules put a black stroke on both, so they are
            overridden rather than merely not set. */
         #phylo-tree rect.phylo-tip { stroke: none; }
+        /* display:none rather than a transparent fill: the symbols sit on top of the branch
+           paths and take the clicks meant for them, so hiding has to remove them from
+           hit-testing too, and only display does that. Carried as a class on the container so
+           a redraw cannot quietly turn them back on. */
+        #phylo-tree.phylo-no-nodes rect.phylo-tip,
+        #phylo-tree.phylo-no-nodes circle { display: none; }
         #phylo-tree .node circle, #phylo-tree .internal-node circle {
             stroke: none;
             /* phylotree's #CCC was readable only because it had a black ring; without one it
@@ -165,6 +171,10 @@
                             </select>
                             <label style="font-weight: normal; margin-left: 4px;">
                                 <input type="checkbox" id="phylo-align"> Align tips
+                            </label>
+                            <label style="font-weight: normal; margin-left: 4px;"
+                                   title="Hide them to reach the branches they sit on top of">
+                                <input type="checkbox" id="phylo-nodes" checked> Show nodes
                             </label>
                             <select id="phylo-color" class="input-sm"
                                     title="What the square at each tip is colored by">
@@ -320,7 +330,7 @@
 
                 function renderLegend(axis) {
                     var scheme = colorSelect.value;
-                    if (scheme === "none") { legendBox.innerHTML = ""; return; }
+                    if (scheme === "none" || !nodesShown()) { legendBox.innerHTML = ""; return; }
 
                     if (scheme === "status") {
                         /* Only worth two swatches when both kinds are on the tree: with
@@ -372,6 +382,17 @@
 
                 /* Recolour in place. The scheme changes nothing about the layout, so redrawing
                    would throw away the zoom and the selected branch for no reason. */
+                function nodesShown() {
+                    return document.getElementById("phylo-nodes").checked;
+                }
+
+                function applyNodes() {
+                    host.classList.toggle("phylo-no-nodes", !nodesShown());
+                    // The legend names the colours of symbols; with none drawn it explains
+                    // nothing, so it goes with them.
+                    renderLegend(timeAxis());
+                }
+
                 function applyColors() {
                     var axis = timeAxis();
                     Array.prototype.forEach.call(
@@ -630,7 +651,7 @@
 
                     if (fitMode) { fitWidth(); } else { applyZoom(); }
                     highlight();   // survive a layout change
-                    renderLegend(timeAxis());
+                    applyNodes();
 
                     /* phylotree writes the width again after render returns, so re-assert ours
                        on the next frame. It still lands a fraction of a pixel out at first
@@ -888,6 +909,10 @@
                 document.getElementById("phylo-align")
                         .addEventListener("change", draw);
                 colorSelect.addEventListener("change", applyColors);
+                /* Showing or hiding changes nothing about the layout, so this does not redraw:
+                   the zoom and the selected branch stay as they were. */
+                document.getElementById("phylo-nodes")
+                        .addEventListener("change", applyNodes);
 
                 draw();
             })();
