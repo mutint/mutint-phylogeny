@@ -1,8 +1,10 @@
 <p>
     Builds a maximum parsimony phylogenetic tree from the mutations already imported for an
     experiment. One tip per sequenced sample, one character per unique mutation, rooted on an
-    all-ancestral <i>ancestor</i> tip standing for the reference genome. Clicking a branch
-    lists the mutations inferred to have occurred on it.
+    synthetic all-ancestral state standing for the reference genome. That ancestor roots the
+    tree and is then pruned, so every tip shown is a real sample; the branch it rooted stays,
+    carrying whatever mutations all the samples share. Clicking a branch lists the mutations
+    inferred to have occurred on it.
 </p>
 <p>
     The character encoding follows breseq's <code>gdtools PHYLOGENY</code>: a mutation at

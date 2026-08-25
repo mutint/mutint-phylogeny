@@ -19,8 +19,14 @@ nothing.
 | `5-2000-1-1` | 5 | 2000 | clonal |
 | `6-2000-1-1` | 6 | 2000 | clonal |
 
-Seven samples become seven tips — **one tip per sequenced sample**, as `gdtools PHYLOGENY` does
-— plus a synthetic `ancestor` tip of all-ancestral states, which roots the tree.
+Seven samples become seven tips — **one tip per sequenced sample**, as `gdtools PHYLOGENY` does.
+
+The tree is rooted on a synthetic all-ancestral state standing for the reference genome.
+That ancestor is **not drawn**: it roots the tree and is then pruned, so every tip shown is a
+real sample. The branch it rooted remains, and carries the mutations shared by all seven.
+
+The downloadable alignment still has **eight** rows: the ancestor is a genotype like any other
+there, and `gdtools PHYLOGENY` includes it too when it is given one. Only the drawing omits it.
 
 ## The mutations, and which branch each one marks
 
@@ -41,11 +47,9 @@ Seven samples become seven tips — **one tip per sequenced sample**, as `gdtool
 **13 character sites, 12 steps**, and this topology:
 
 ```
-(ancestor,
-   (
-     (((1-500-1-1, 1-2000-1-1), 2-2000-1-1), 3-2000-1-1),     <- clade X
-     ((4-2000-1-1, 5-2000-1-1), 6-2000-1-1)                   <- clade Y
-   )
+(                                                            <- stem: carries m_all
+  (((1-500-1-1, 1-2000-1-1), 2-2000-1-1), 3-2000-1-1),       <- clade X
+  ((4-2000-1-1, 5-2000-1-1), 6-2000-1-1)                     <- clade Y
 )
 ```
 
@@ -70,15 +74,13 @@ samples, which is how `gdtools PHYLOGENY` behaves: its master list is the merge 
 files it was actually given.) `m_ALE1` stays, since `1-2000-1-1` still carries it, but it is now
 a private mutation of that one sample rather than the marker joining two.
 
-The answer becomes **12 sites, 12 steps** over six tips plus the ancestor, and clade X reads
+The answer becomes **12 sites, 12 steps** over six tips, and clade X reads
 `((1-2000-1-1, 2-2000-1-1), 3-2000-1-1)`:
 
 ```
-(ancestor,
-   (
-     ((1-2000-1-1, 2-2000-1-1), 3-2000-1-1),
-     ((4-2000-1-1, 5-2000-1-1), 6-2000-1-1)
-   )
+(
+  ((1-2000-1-1, 2-2000-1-1), 3-2000-1-1),
+  ((4-2000-1-1, 5-2000-1-1), 6-2000-1-1)
 )
 ```
 

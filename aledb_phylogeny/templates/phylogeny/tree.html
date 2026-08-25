@@ -329,6 +329,18 @@
                         /* Kept on: the right-click menu (collapse a clade, reroot here) costs
                            nothing in gestures, unlike zoom and brush. */
                         collapsible: true,
+                        /* "Hide this subtree" is broken in phylotree 2.6.0 and cannot be made
+                           to work from here. Its handler calls
+                           modifySelection([node], "notshown", ...), but that method only
+                           accepts a node array down a branch guarded by
+                           `!options["restricted-selectable"]` -- and that option defaults to
+                           `[]`, which is truthy, so the guard never passes and every call
+                           falls through to code expecting DOM elements. It throws
+                           "t.getAttribute is not a function" for every combination of
+                           selectable/restricted-selectable tried. Collapse does the same job
+                           and works, so the entry is withdrawn rather than left as a menu
+                           item that does nothing. */
+                        hide: false,
                         "is-radial": radial,
                         "align-tips": align,
                         // Always laid out proportionally; "equal" is expressed in the Newick

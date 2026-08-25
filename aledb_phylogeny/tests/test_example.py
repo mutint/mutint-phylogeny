@@ -24,11 +24,6 @@ CLADE_X = {"1-500-1-1", "1-2000-1-1", "2-2000-1-1", "3-2000-1-1"}
 CLADE_Y = {"4-2000-1-1", "5-2000-1-1", "6-2000-1-1"}
 
 
-def _labels_to_taxa(tree):
-    """``{sample label: taxon id}`` from the stored key."""
-    return {entry["label"]: taxon for taxon, entry in tree.taxon_key.items()}
-
-
 class ExampleDatasetTestCase(TestCase):
 
     @classmethod
@@ -41,7 +36,9 @@ class ExampleDatasetTestCase(TestCase):
 
     def test_the_dataset_loads_seven_samples(self):
         tree = util.rebuild_phylogeny(self.experiment.ale_id)
-        self.assertEqual(8, tree.n_taxa, "seven samples plus the synthetic ancestor")
+        self.assertEqual(7, tree.n_taxa,
+                         "the seven sequenced samples; the synthetic ancestor roots the "
+                         "tree and is then pruned, so it is not one of them")
 
     def test_expected_site_and_step_counts(self):
         tree = util.rebuild_phylogeny(self.experiment.ale_id)
@@ -80,30 +77,56 @@ class ExampleDatasetTestCase(TestCase):
             self.assertEqual(1, len(ids),
                              "branch %s carries %d mutations, expected 1" % (name, len(ids)))
 
-    def test_no_mutation_sits_on_the_ancestor_branch(self):
+    def test_the_ancestor_is_not_shown(self):
+        """It roots the tree and is then pruned: it is a synthetic all-ancestral row standing
+        for the reference genome, never a sequenced sample, so it is not a tip anyone should
+        be shown."""
         tree = util.rebuild_phylogeny(self.experiment.ale_id)
-        taxa = _labels_to_taxa(tree)
-        ancestor = [taxon for taxon, entry in tree.taxon_key.items()
-                    if entry["reseq_id"] is None]
-        self.assertEqual(1, len(ancestor))
-        self.assertEqual([], tree.branch_mutations.get(ancestor[0], []))
-        self.assertIsNotNone(taxa)
+        self.assertNotIn("ancestor", tree.newick)
+        self.assertNotIn("ancestor", tree.taxon_key)
+        for entry in tree.taxon_key.values():
+            self.assertIsNotNone(entry["reseq_id"],
+                                 "every remaining tip must be a real sample")
+
+    def test_pruning_the_ancestor_keeps_the_stem_branch_and_its_mutations(self):
+        """The branch below the ancestor carries every mutation shared by all samples.
+
+        Dropping the root outright would take that branch's edge with it and leave those
+        mutations attached to nothing clickable, so the ancestor is pruned but the root keeps
+        a single child -- which preserves the stem as a real edge.
+        """
+        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        placed = set()
+        for ids in tree.branch_mutations.values():
+            placed.update(ids)
+        every_mutation = {mid for ids in tree.site_mutation_ids for mid in ids}
+
+        # `poly` is ambiguous in the only sample carrying it, so it is placed on no branch.
+        unplaced = every_mutation - placed
+        self.assertEqual(1, len(unplaced),
+                         "only the polymorphic site should be unplaced, got %d" % len(unplaced))
+
+        widest = max(tree.branch_mutations.items(), key=lambda kv: len(kv[1]))
+        self.assertTrue(widest, "there must be branches carrying mutations")
+        self.assertEqual(12, sum(len(ids) for ids in tree.branch_mutations.values()),
+                         "all 12 steps stay on named branches after the prune")
 
     def test_excluding_populations_drops_the_sample_and_its_private_column(self):
         tree = util.rebuild_phylogeny(self.experiment.ale_id, include_populations=False)
-        self.assertEqual(7, tree.n_taxa, "six clonal samples plus the ancestor")
+        self.assertEqual(6, tree.n_taxa, "the six clonal samples")
         self.assertEqual(12, tree.n_sites,
                          "the polymorphic mutation was carried only by the population sample")
         self.assertEqual(12, tree.parsimony_score)
 
-    def test_newick_is_parseable_and_rooted_on_the_ancestor(self):
+    def test_newick_is_parseable_and_carries_only_real_samples(self):
         from Bio import Phylo
 
         tree = util.rebuild_phylogeny(self.experiment.ale_id)
         parsed = Phylo.read(StringIO(tree.newick), "newick")
-        self.assertEqual(8, parsed.count_terminals())
-        first = parsed.root.clades[0]
-        self.assertEqual("ancestor", first.name)
+        self.assertEqual(7, parsed.count_terminals(),
+                         "the ancestor roots the tree and is pruned before it is drawn")
+        names = {tip.name for tip in parsed.get_terminals()}
+        self.assertNotIn("ancestor", names)
 
 
     def test_sample_labels_are_made_newick_safe(self):
@@ -117,7 +140,7 @@ class ExampleDatasetTestCase(TestCase):
         tree = util.rebuild_phylogeny(self.experiment.ale_id)
         parsed = Phylo.read(StringIO(tree.newick), "newick")
         names = sorted(tip.name for tip in parsed.get_terminals())
-        self.assertEqual(8, len(set(names)), "every tip must have a distinct name")
+        self.assertEqual(7, len(set(names)), "every tip must have a distinct name")
         for name in names:
             for character in " ()[],:;'":
                 self.assertNotIn(character, name, "%r is not Newick-safe" % name)
@@ -206,6 +229,8 @@ class ExamplePageTestCase(TestCase):
 
         genotypes_response = self.client.get("/phylogeny/download/genotypes", base)
         self.assertEqual(200, genotypes_response.status_code)
+        # Eight rows, not seven: the ancestor is a genotype like any other in the alignment,
+        # and gdtools PHYLOGENY includes it too. Only the drawn tree prunes it.
         self.assertEqual("8 13", genotypes_response.content.decode().splitlines()[0])
 
         key_response = self.client.get("/phylogeny/download/key", base)
@@ -234,13 +259,13 @@ class RebuildCommandTestCase(TestCase):
         out = StringIO()
         call_command("rebuild_phylogeny", self.experiment.ale_id, stdout=out)
         self.assertEqual(1, PhylogeneticTree.objects.count())
-        self.assertIn("8 taxa, 13 sites, 12 steps", out.getvalue())
+        self.assertIn("7 taxa, 13 sites, 12 steps", out.getvalue())
 
     def test_command_honours_exclude_populations(self):
         out = StringIO()
         call_command("rebuild_phylogeny", self.experiment.ale_id,
                      exclude_populations=True, stdout=out)
-        self.assertIn("7 taxa, 12 sites, 12 steps", out.getvalue())
+        self.assertIn("6 taxa, 12 sites, 12 steps", out.getvalue())
 
     def test_unknown_experiment_is_a_command_error(self):
         from django.core.management.base import CommandError

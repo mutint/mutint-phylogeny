@@ -53,13 +53,32 @@ def build_tree(ale_experiment_id, include_populations=True):
 
     # A length for every node, so no branch is left without one. Bio.Phylo's own scorer trips
     # over a tree with missing branch lengths, and phylotree's scale bar needs them too.
+
+    # The ancestor exists to root the tree, not to be looked at -- it is a synthetic
+    # all-ancestral row standing for the reference, never a sequenced sample. So it is
+    # pruned from what gets drawn.
+    #
+    # Pruning it leaves the root with a single child, and that is deliberate rather than
+    # sloppy: the branch below the ancestor carries every mutation shared by all samples,
+    # and dropping the root outright would take that branch's edge with it, leaving those
+    # mutations on nothing clickable. Serializing `(rest,)` keeps the stem as a real edge.
+    # Verified against phylotree: the unary form keeps the stem, the plain form loses it.
+    #
+    # Nothing is lost by the prune itself. The up pass resolves the root to all-ancestral,
+    # so the ancestor's own branch is empty by construction.
+    display_tree = tree
+    if isinstance(tree, tuple):
+        remaining = [child for child in tree if child != genotypes.ANCESTOR_TAXON]
+        if len(remaining) == 1:
+            display_tree = (remaining[0],)
+
     lengths = {}
-    for clade in parsimony.iter_clades(tree):
+    for clade in parsimony.iter_clades(display_tree):
         lengths[clade] = len(branch_sites.get(clade, []))
-    lengths.pop(tree, None)  # the root has no branch above it
+    lengths.pop(display_tree, None)  # the root has no branch above it
 
     display = _display_names(matrix)
-    newick, names = parsimony.to_newick(tree, lengths, labels=display)
+    newick, names = parsimony.to_newick(display_tree, lengths, labels=display)
 
     branch_mutations = {}
     for node, sites in branch_sites.items():
@@ -74,7 +93,9 @@ def build_tree(ale_experiment_id, include_populations=True):
     return {
         "newick": newick,
         "parsimony_score": score,
-        "n_taxa": len(taxa),
+        # Sequenced samples, which is what the tree now shows -- the ancestor roots it and
+        # is then pruned, so counting it here would describe a tip nobody can see.
+        "n_taxa": len([t for t in taxa if t != genotypes.ANCESTOR_TAXON]),
         "n_sites": nsites,
         # Keyed by the name printed in the Newick, because that is what a click on a branch
         # reports and what branch_mutations is keyed by.
@@ -82,7 +103,7 @@ def build_tree(ale_experiment_id, include_populations=True):
             display[taxon]: {"reseq_id": matrix["sample_ids"].get(taxon),
                              "label": matrix["labels"][taxon],
                              "taxon": taxon}
-            for taxon in taxa
+            for taxon in taxa if taxon != genotypes.ANCESTOR_TAXON
         },
         "site_mutation_ids": [column["mutation_ids"] for column in matrix["columns"]],
         "branch_mutations": branch_mutations,
