@@ -204,8 +204,13 @@ def build_matrix(ale_experiment_id, include_populations=True):
     # anything is drawn, so it never needs an answer.
     populations = {ANCESTOR_TAXON: None}
     # Flask number is ALEdb's time axis -- see the fixation plugin, which reads it the same
-    # way. Carried so the tree can colour its tips by time point.
+    # way. Isolate number is carried beside it because a sample whose filename is not A-F-I-R
+    # falls to auto-numbering, which puts every one of them under ALE 1 / flask 1 as separate
+    # isolates and leaves the generations in isolate_number. That is the shape of a series
+    # imported as "Ara-1_500gen_762B.gd", so on such an experiment the flask says nothing and
+    # the isolate carries the time. The page picks whichever actually varies.
     flasks = {ANCESTOR_TAXON: None}
+    isolates = {ANCESTOR_TAXON: None}
     states = {ANCESTOR_TAXON: [parsimony.ANCESTRAL] * nsites}
     chars = {ANCESTOR_TAXON: "".join(_ancestral_char(c, reference) for c in columns)}
 
@@ -217,6 +222,7 @@ def build_matrix(ale_experiment_id, include_populations=True):
         populations[taxon] = bool(isolate.is_population) if isolate else False
         flask = isolate.flask if isolate else None
         flasks[taxon] = flask.flask_number if flask else None
+        isolates[taxon] = isolate.isolate_number if isolate else None
         sample_states = []
         sample_chars = []
         sample_regions = regions.get(sample.id, [])
@@ -230,7 +236,7 @@ def build_matrix(ale_experiment_id, include_populations=True):
 
     return {"taxa": taxa, "labels": labels, "states": states,
             "chars": chars, "columns": columns, "populations": populations,
-            "flasks": flasks,
+            "flasks": flasks, "isolates": isolates,
             "sample_ids": {("S%d" % i): s.id for i, s in enumerate(samples, start=1)}}
 
 

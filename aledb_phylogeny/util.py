@@ -77,7 +77,8 @@ def build_tree(ale_experiment_id, include_populations=True):
                              "label": matrix["labels"][taxon],
                              "taxon": taxon,
                              "population": matrix["populations"].get(taxon, False),
-                             "flask": matrix["flasks"].get(taxon)}
+                             "flask": matrix["flasks"].get(taxon),
+                             "isolate": matrix["isolates"].get(taxon)}
             for taxon in taxa if taxon != genotypes.ANCESTOR_TAXON
         },
         "site_mutation_ids": [column["mutation_ids"] for column in matrix["columns"]],

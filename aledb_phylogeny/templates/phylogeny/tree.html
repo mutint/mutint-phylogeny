@@ -153,11 +153,11 @@
                             <label style="font-weight: normal; margin-left: 4px;">
                                 <input type="checkbox" id="phylo-align"> Align tips
                             </label>
-                            <select id="phylo-colour" class="input-sm"
-                                    title="What the square at each tip is coloured by">
-                                <option value="status">Colour: clone / population</option>
-                                <option value="time">Colour: time point</option>
-                                <option value="none">Colour: none</option>
+                            <select id="phylo-color" class="input-sm"
+                                    title="What the square at each tip is colored by">
+                                <option value="status">Color: clone / population</option>
+                                <option value="time">Color: time point</option>
+                                <option value="none">Color: none</option>
                             </select>
                             <span class="btn-group phylo-row-right">
                                 <button type="button" class="btn btn-default btn-sm dropdown-toggle"
@@ -241,58 +241,79 @@
                 var TIP_SIZE = 6;                    // square side, in tree units at 100%
                 var TIP_CLONE = "#4682b4";           // steelblue, phylotree's own node fill
                 var TIP_POPULATION = "#d95f02";      // orange: distinct from the blue for the
-                                                     // commonest colour-blindness as well
-                var TIP_PLAIN = "#4682b4";           // the one colour, when none is asked for
+                                                     // commonest colour blindness as well
+                // Grey, not the clone blue. "None" has to look unlike a scheme, or choosing
+                // it appears to do nothing at all.
+                var TIP_PLAIN = "#b0b0b0";
 
                 var legendBox = document.getElementById("phylo-legend");
-                var colourSelect = document.getElementById("phylo-colour");
+                var colorSelect = document.getElementById("phylo-color");
 
-                /* Flask number is the time axis. Its range is wanted for the ramp and for the
-                   legend's end labels, so it is found once over whatever tips exist. */
-                function flaskRange() {
-                    var low = null, high = null;
-                    Object.keys(taxa).forEach(function (name) {
-                        var flask = taxa[name].flask;
-                        if (flask === null || flask === undefined) { return; }
-                        if (low === null || flask < low) { low = flask; }
-                        if (high === null || flask > high) { high = flask; }
-                    });
-                    return {low: low, high: high};
+                /* Which field actually carries time, and its range.
+
+                   Flask number is ALEdb's time axis. But a sample imported from a filename
+                   that is not A-F-I-R falls to auto-numbering, which files every one of them
+                   under ALE 1 / flask 1 as separate isolates and leaves the generations in
+                   isolate_number -- the shape of a series imported as "Ara-1_500gen_762B.gd",
+                   and of the MutInt database. On such an experiment every flask is 1, so
+                   colouring by flask paints the whole tree one colour and says nothing.
+                   Take whichever field varies. */
+                function timeAxis() {
+                    var names = Object.keys(taxa);
+
+                    function spread(field, label) {
+                        var low = null, high = null;
+                        names.forEach(function (name) {
+                            var value = taxa[name][field];
+                            if (value === null || value === undefined) { return; }
+                            if (low === null || value < low) { low = value; }
+                            if (high === null || value > high) { high = value; }
+                        });
+                        return {field: field, label: label, low: low, high: high,
+                                varies: low !== null && high > low};
+                    }
+
+                    var byFlask = spread("flask", "flask");
+                    if (byFlask.varies) { return byFlask; }
+                    var byIsolate = spread("isolate", "isolate");
+                    if (byIsolate.varies) { return byIsolate; }
+                    // Neither varies: a single time point, or a tree stored before these were
+                    // recorded. Either way there is nothing to ramp along.
+                    return {field: null, label: null, low: null, high: null, varies: false};
                 }
 
                 /* Blue through to red across the time points. A hue ramp rather than a
                    perceptually even scale like viridis: the reading here is "which samples
-                   came from the same flask", an ordered lookup where distinct neighbouring
-                   hues matter more than even steps of lightness. Saturation and lightness are
-                   held constant so no time point shouts louder than another. */
-                function timeColour(flask, range) {
-                    if (flask === null || flask === undefined || range.low === null) {
+                   came from the same time point", an ordered lookup where distinct
+                   neighbouring hues matter more than even steps of lightness. Saturation and
+                   lightness are held constant so no time point shouts louder than another. */
+                function timeColor(value, axis) {
+                    if (!axis.varies || value === null || value === undefined) {
                         return TIP_PLAIN;
                     }
-                    var span = range.high - range.low;
-                    var position = span > 0 ? (flask - range.low) / span : 0.5;
+                    var position = (value - axis.low) / (axis.high - axis.low);
                     return "hsl(" + Math.round(240 - 240 * position) + ", 70%, 50%)";
                 }
 
-                function tipColour(name, range) {
+                function tipColor(name, axis) {
                     var entry = taxa[name];
                     if (!entry) { return TIP_PLAIN; }
-                    var scheme = colourSelect.value;
+                    var scheme = colorSelect.value;
                     if (scheme === "status") {
                         return entry.population ? TIP_POPULATION : TIP_CLONE;
                     }
-                    if (scheme === "time") { return timeColour(entry.flask, range); }
+                    if (scheme === "time") { return timeColor(entry[axis.field], axis); }
                     return TIP_PLAIN;
                 }
 
-                function swatch(colour, text) {
+                function swatch(color, text) {
                     return '<span class="phylo-legend-item">'
-                         + '<span class="phylo-swatch" style="background:' + colour + '"></span>'
+                         + '<span class="phylo-swatch" style="background:' + color + '"></span>'
                          + text + '</span>';
                 }
 
-                function renderLegend(range) {
-                    var scheme = colourSelect.value;
+                function renderLegend(axis) {
+                    var scheme = colorSelect.value;
                     if (scheme === "none") { legendBox.innerHTML = ""; return; }
 
                     if (scheme === "status") {
@@ -307,23 +328,29 @@
                         return;
                     }
 
-                    if (range.low === null) { legendBox.innerHTML = ""; return; }
-                    var flasks = [];
+                    if (!axis.varies) {
+                        // Say so rather than showing a legend for a ramp that is not there.
+                        legendBox.innerHTML = '<span class="phylo-legend-item phylo-hint">'
+                            + "one time point &mdash; nothing to grade by</span>";
+                        return;
+                    }
+
+                    var values = [];
                     Object.keys(taxa).forEach(function (name) {
-                        var flask = taxa[name].flask;
-                        if (flask !== null && flask !== undefined && flasks.indexOf(flask) < 0) {
-                            flasks.push(flask);
+                        var value = taxa[name][axis.field];
+                        if (value !== null && value !== undefined && values.indexOf(value) < 0) {
+                            values.push(value);
                         }
                     });
-                    flasks.sort(function (a, b) { return a - b; });
+                    values.sort(function (a, b) { return a - b; });
 
-                    /* Few enough time points to name them all: say which flask each colour
-                       is, rather than making the reader interpolate along a bar. Past that a
-                       list becomes unreadable and a ramp with its ends labelled is honest
-                       about being approximate. */
-                    if (flasks.length <= 8) {
-                        legendBox.innerHTML = "flask " + flasks.map(function (flask) {
-                            return swatch(timeColour(flask, range), flask);
+                    /* Few enough time points to name them all: say which one each colour is,
+                       rather than making the reader interpolate along a bar. Past that a list
+                       is unreadable and a ramp with its ends labelled is honest about being
+                       approximate. */
+                    if (values.length <= 8) {
+                        legendBox.innerHTML = axis.label + " " + values.map(function (value) {
+                            return swatch(timeColor(value, axis), value);
                         }).join("");
                         return;
                     }
@@ -331,22 +358,24 @@
                     for (var step = 0; step <= 10; step++) {
                         stops.push("hsl(" + Math.round(240 - 24 * step) + ", 70%, 50%)");
                     }
-                    legendBox.innerHTML = '<span class="phylo-legend-item">flask ' + range.low
+                    legendBox.innerHTML = '<span class="phylo-legend-item">' + axis.label + " "
+                        + axis.low
                         + '<span class="phylo-ramp" style="background:linear-gradient(to right,'
-                        + stops.join(",") + ')"></span>' + range.high + "</span>";
+                        + stops.join(",") + ')"></span>' + axis.high + "</span>";
                 }
 
                 /* Recolour in place. The scheme changes nothing about the layout, so redrawing
                    would throw away the zoom and the selected branch for no reason. */
-                function applyColours() {
-                    var range = flaskRange();
+                function applyColors() {
+                    var axis = timeAxis();
                     Array.prototype.forEach.call(
                         host.querySelectorAll("rect.phylo-tip"), function (square) {
                             square.setAttribute("fill",
-                                tipColour(square.getAttribute("data-tip"), range));
+                                tipColor(square.getAttribute("data-tip"), axis));
                         });
-                    renderLegend(range);
+                    renderLegend(axis);
                 }
+
 
                 /* The slider is logarithmic. Zoom is multiplicative -- each button press is
                    x1.25 -- so a linear slider would spend nine tenths of its travel between
@@ -562,7 +591,7 @@
                             square.setAttribute("y", -TIP_SIZE / 2);
                             square.setAttribute("data-tip", node.data.name);
                             square.setAttribute("fill",
-                                tipColour(node.data.name, flaskRange()));
+                                tipColor(node.data.name, timeAxis()));
                         },
                         "edge-styler": function (element, edge) {
                             var name = edge.target.data.name;
@@ -599,7 +628,7 @@
 
                     if (fitMode) { fitWidth(); } else { applyZoom(); }
                     highlight();   // survive a layout change
-                    renderLegend(flaskRange());
+                    renderLegend(timeAxis());
 
                     /* phylotree writes the width again after render returns, so re-assert ours
                        on the next frame. It still lands a fraction of a pixel out at first
@@ -857,7 +886,7 @@
                         .addEventListener("change", draw);
                 document.getElementById("phylo-align")
                         .addEventListener("change", draw);
-                colourSelect.addEventListener("change", applyColours);
+                colorSelect.addEventListener("change", applyColors);
 
                 draw();
             })();
