@@ -251,10 +251,11 @@
 
                 var MIN_ZOOM = 0.2, MAX_ZOOM = 16;   // 20% to 1600%
 
-                // Bigger than they were: without an outline the fill is all there is, so the
-                // symbol has to be large enough to read as a colour rather than a speck.
-                var TIP_SIZE = 9;                    // square side, in tree units at 100%
-                var NODE_RADIUS = 4;                 // internal-node circle, same reason
+                // Without an outline the fill is all there is, so the symbol still has to
+                // read as a colour rather than a speck -- but these ride the zoom, so they
+                // only need to work at 100%.
+                var TIP_SIZE = 7;                    // square side, in tree units
+                var NODE_RADIUS = 4;                 // internal-node circle radius
                 var NODE_GREY = "#8a8a8a";           // and the colour they are drawn in
                 var TIP_CLONE = "#4682b4";           // steelblue, phylotree's own node fill
                 var TIP_POPULATION = "#d95f02";      // orange: distinct from the blue for the
@@ -471,28 +472,6 @@
                 function applyZoom() {
                     var svg = host.querySelector("svg");
                     if (!svg) { return; }
-                    /* Node markers are drawn with a radius in user units, so they swell with
-                       the view exactly as the strokes did. non-scaling-stroke fixes the
-                       outline but not the radius, so counter-scale it: r / zoom keeps the
-                       painted dot the same size on screen at every magnification. */
-                    Array.prototype.forEach.call(host.querySelectorAll("rect.phylo-tip"),
-                        function (square) {
-                            var side = TIP_SIZE / zoom;
-                            square.setAttribute("width", side);
-                            square.setAttribute("height", side);
-                            square.setAttribute("x", -side / 2);
-                            square.setAttribute("y", -side / 2);
-                        });
-                    Array.prototype.forEach.call(host.querySelectorAll("circle"), function (c) {
-                        // phylotree draws these at r=3; a node it means to hide gets 0, and
-                        // that has to stay 0 rather than being grown to NODE_RADIUS.
-                        if (!c.hasAttribute("data-base-r")) {
-                            var drawn = Number(c.getAttribute("r"));
-                            c.setAttribute("data-base-r", drawn > 0 ? NODE_RADIUS : 0);
-                        }
-                        c.setAttribute("r", Number(c.getAttribute("data-base-r")) / zoom);
-                    });
-
                     /* The tree is measured once, at draw time, and zoom is a plain uniform
                        scale over it: everything -- geometry, labels, the gaps between them --
                        grows by the same factor, so a label cannot drift away from its tip.
@@ -617,6 +596,17 @@
                         }
                     });
                     host.appendChild(rendered.show());
+
+                    /* Set once, here, rather than on every zoom: the symbols scale with the
+                       view like the rest of the tree. phylotree draws these at r=3, and gives
+                       0 to a node it means to hide -- which has to stay 0 rather than being
+                       grown along with the visible ones. */
+                    Array.prototype.forEach.call(host.querySelectorAll("circle"),
+                        function (circle) {
+                            if (Number(circle.getAttribute("r")) > 0) {
+                                circle.setAttribute("r", NODE_RADIUS);
+                            }
+                        });
                     integerScaleBar();
 
                     /* phylotree does not resize the <svg> to the layout it just produced, so
@@ -763,7 +753,6 @@
                             copies[i].setAttribute("style", declarations.join(";"));
                             // Hooks for this page's click handling; meaningless in a file.
                             copies[i].removeAttribute("data-branch");
-                            copies[i].removeAttribute("data-base-r");
                             if (source[i].tagName === "text") {
                                 flattenTextPosition(source[i], copies[i]);
                             }
