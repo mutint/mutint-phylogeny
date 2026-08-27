@@ -10,7 +10,7 @@ import aledb_seq.views.common
 from aledb_common.logger import join_extras, user_extra
 from aledb_common.util import get_user_context
 from aledb_experiment.models import AleExperiment
-from aledb_experiment.permissions import can_edit_project
+from aledb_experiment.permissions import can_edit_experiment
 from aledb_seq.breseq_report import build_rows
 from aledb_seq.models import ObservedMutation
 
@@ -33,7 +33,9 @@ def phylogeny(request):
             request, context, logger, "phylogeny")
 
     experiment_id = experiment.ale_id
-    can_edit = can_edit_project(request.user, experiment.project)
+    # `can_edit_experiment`, not `can_edit_project`: rebuilding a tree rewrites stored rows,
+    # so a locked experiment refuses it like every other write.
+    can_edit = can_edit_experiment(request.user, experiment)
 
     if request.method == "POST":
         if not can_edit:
