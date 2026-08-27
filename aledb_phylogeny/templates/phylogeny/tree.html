@@ -133,7 +133,9 @@
                     Include population samples
                 </label>
                 <button type="submit" class="btn btn-primary">
-                    {% if tree %}Regenerate tree{% else %}Generate tree{% endif %}
+                    {% if tree %}Regenerate tree
+                    {% elif stale_tree %}Rebuild tree
+                    {% else %}Generate tree{% endif %}
                 </button>
                 {% if tree %}
                     <span class="phylo-hint" style="margin-left: 12px;">
@@ -926,6 +928,30 @@
                 draw();
             })();
             </script>
+        {% elif stale_tree %}
+            {% comment %} Distinct from never having been built. The tree is not shown because
+               it was inferred from mutations that have since changed -- its topology, its site
+               count and its branch lists all answer a question nobody is asking any more. The
+               row is kept, so rebuilding is one click. {% endcomment %}
+            <div class="alert alert-warning">
+                <b>This tree is out of date.</b>
+                It was built on {{ stale_tree.built }} from
+                {{ stale_tree.n_taxa }} samples and {{ stale_tree.n_sites }} mutation sites,
+                and the experiment's mutations have changed since. It is not shown, because a
+                parsimony tree is inferred from the mutations as a whole &mdash; a single
+                added or deleted one can move branches anywhere in it, so there is no part of
+                the old tree that can be trusted on its own.
+                {% if can_edit %}
+                    Rebuild it above to see it again.
+                {% else %}
+                    Somebody with write access to this project can rebuild it.
+                {% endif %}
+            </div>
+            <p class="phylo-hint">
+                Nothing has been discarded. The stored tree is kept until it is rebuilt, and
+                <code>./aledb rebuild {{ ale_experiment_id }} --only aledb_phylogeny</code>
+                does the same thing from the command line.
+            </p>
         {% else %}
             <p>No tree has been built for this experiment yet.</p>
             <p class="phylo-hint">

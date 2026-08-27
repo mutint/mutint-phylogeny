@@ -44,6 +44,9 @@ def phylogeny(request):
                                 content_type="text/html")
         include_populations = request.POST.get("include_populations") == "1"
         start = time.time()
+        # Clears the staleness record itself -- see `rebuild_phylogeny`. Not routed through
+        # `run_rebuilds` because this POST carries a *new* answer to the populations question,
+        # which the registered rebuild deliberately does not: it reuses the stored one.
         util.rebuild_phylogeny(experiment_id, include_populations)
         logger.info("phylogeny built",
                     extra=join_extras(user_extra(request),
@@ -53,7 +56,14 @@ def phylogeny(request):
 
     logger.info("phylogeny usage", extra=user_extra(request))
     try:
-        tree = util.get_tree(experiment_id)
+        stored = util.get_tree(experiment_id)
+        # A stale tree is not shown at all. It was inferred from mutations that have since
+        # changed, so its topology, its site count and its per-branch mutation lists are all
+        # answers to a question nobody is asking any more -- and `branch_mutations` holds bare
+        # Mutation ids that a delete can have invalidated. The row is kept: rebuilding is one
+        # click, and `built` is what the page reports to say how out of date it is.
+        stale = util.is_tree_stale(experiment_id)
+        tree = None if stale else stored
         branch_labels = {}
         if tree:
             for name, ids in (tree.branch_mutations or {}).items():
@@ -68,6 +78,9 @@ def phylogeny(request):
             "template_header": "Phylogeny",
             "can_edit": can_edit,
             "tree": tree,
+            # Distinct from `tree` being absent: "no tree yet" and "a tree that can no longer
+            # be trusted" are different states and the page says different things about them.
+            "stale_tree": stored if stale else None,
             "newick": tree.newick if tree else "",
             # Handed to the template as objects, not as JSON text. The `json_script` filter
             # does the encoding; dumping first meant the page parsed a *string* back out and
@@ -77,7 +90,7 @@ def phylogeny(request):
             "taxon_key": tree.taxon_key if tree else {},
             # Default the toggle to whatever the stored tree used, so rebuilding does not
             # silently change the question being asked.
-            "include_populations": tree.include_populations if tree else True,
+            "include_populations": stored.include_populations if stored else True,
         })
         template = loader.get_template("phylogeny/tree.html")
         return HttpResponse(template.render(context, request), content_type="text/html")
@@ -104,6 +117,14 @@ def branch(request, node):
     tree = util.get_tree(experiment.ale_id)
     if tree is None:
         return JsonResponse({"error": "no tree has been built"}, status=404)
+    if util.is_tree_stale(experiment.ale_id):
+        # `branch_mutations` is a list of bare Mutation ids and this resolves them. After a
+        # delete some of those ids mean nothing, and the ones that survive describe a branch
+        # of a topology that no longer follows from the data. Refusing is the honest answer;
+        # rendering the subset that still resolves would look like a shorter branch.
+        return JsonResponse(
+            {"error": "This tree is out of date -- the mutations have changed since it was "
+                      "built. Rebuild it to see its branches."}, status=409)
 
     label = (tree.taxon_key or {}).get(node, {}).get("label", node)
     mutation_ids = (tree.branch_mutations or {}).get(node, [])

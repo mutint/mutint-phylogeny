@@ -86,14 +86,27 @@ def build_tree(ale_experiment_id, include_populations=True):
     }
 
 
-def rebuild_phylogeny(ale_experiment_id, include_populations=True):
-    """Recompute and store the tree for one experiment. Returns the row."""
+def rebuild_phylogeny(ale_experiment_id, include_populations=True, mark_fresh=True):
+    """Recompute and store the tree for one experiment. Returns the row.
+
+    Clears the experiment's staleness record, because this is the single place a tree row is
+    written and freshness is a property of that write. Without it a tree built by any route
+    other than the registry -- the page's own Generate button, `load_example`, a rename resync
+    -- would read as stale the moment it was built, since a missing `DerivedDataState` row
+    already counts as stale. The page would then hide a tree it had just made.
+
+    `mark_fresh=False` is for the registered rebuild, which is invoked *by* `run_rebuilds`:
+    that does its own compare-and-set afterwards, and clearing here first would make it find
+    the row already clean and log that the rebuild had been invalidated while it ran.
+    """
     import aledb_experiment.models
 
     built = build_tree(ale_experiment_id, include_populations)
     experiment = aledb_experiment.models.AleExperiment.objects.get(ale_id=ale_experiment_id)
 
     PhylogeneticTree.objects.filter(ale_experiment=experiment).delete()
+    if mark_fresh:
+        _clear_staleness(ale_experiment_id)
     return PhylogeneticTree.objects.create(
         ale_experiment=experiment,
         newick=built["newick"],
@@ -105,6 +118,61 @@ def rebuild_phylogeny(ale_experiment_id, include_populations=True):
         site_mutation_ids=built["site_mutation_ids"],
         branch_mutations=built["branch_mutations"],
     )
+
+
+def _clear_staleness(ale_experiment_id):
+    """Record that this experiment's tree is current as of now."""
+    if not REBUILD_NAME:
+        return
+    from aledb_common.models import DerivedDataState
+    from django.utils import timezone
+
+    DerivedDataState.objects.update_or_create(
+        name=REBUILD_NAME, ale_experiment_id=ale_experiment_id,
+        defaults={"stale_since": None, "last_error": "", "rebuilt_at": timezone.now()})
+
+
+#: The name `AppConfig.ready()` registered the rebuild under, stored there rather than written
+#: out here -- the registry derives it and hands it back. None until the app is ready, which is
+#: why every reader guards on it.
+REBUILD_NAME = None
+
+
+def refresh_stored_tree(ale_experiment_id):
+    """The registered rebuild: recompute the stored tree, asking the question it already asked.
+
+    Registered `auto=False`, so nothing runs this on its own -- an import, a mutation edit and
+    a renumber all merely *mark* the tree stale and the page says so. `./aledb rebuild <id>
+    --only aledb_phylogeny` and the Rebuild button are what call it.
+
+    **`include_populations` comes from the stored row**, not from the default. Refreshing an
+    answer and quietly asking a different question are not the same thing, and the toggle is a
+    question: a tree with population samples in it is a different tree.
+
+    **No stored row means nothing to refresh.** A tree is built when somebody asks for one, so
+    `./aledb rebuild --all` must not conjure one for every experiment that never had it -- the
+    same rule `resync_after_rename` has always followed.
+    """
+    tree = get_tree(ale_experiment_id)
+    if tree is None:
+        return None
+    return rebuild_phylogeny(ale_experiment_id,
+                             include_populations=tree.include_populations,
+                             mark_fresh=False)
+
+
+def is_tree_stale(ale_experiment_id):
+    """Whether the stored tree was inferred from mutations that have since changed.
+
+    False when the plugin is not fully wired (no `REBUILD_NAME`) and when nothing is stored:
+    "no tree" and "a tree that can no longer be trusted" are different states and the page
+    says different things about them.
+    """
+    if not REBUILD_NAME:
+        return False
+    from aledb_common.rebuild_registry import is_stale
+
+    return is_stale(REBUILD_NAME, ale_experiment_id)
 
 
 def resync_after_rename(ale_experiment_id, renames):
@@ -128,11 +196,7 @@ def resync_after_rename(ale_experiment_id, renames):
     Only when a tree already exists. A rename must not conjure derived data nobody asked for,
     and `get_tree` deliberately does not build on demand.
     """
-    tree = get_tree(ale_experiment_id)
-    if tree is None:
-        return None
-    return rebuild_phylogeny(ale_experiment_id,
-                             include_populations=tree.include_populations)
+    return refresh_stored_tree(ale_experiment_id)
 
 
 def get_tree(ale_experiment_id):

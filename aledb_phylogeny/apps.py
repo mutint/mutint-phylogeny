@@ -26,17 +26,33 @@ class PhylogenyConfig(AppConfig):
         register_about_section(self, name='aledb-phylogeny',
                                template='about/sections/aledb_phylogeny.html')
 
-        # No register_post_experiment_hook: the tree is built on request, not on import.
-        # No register_export_handler either -- this plugin derives no new mutation type, it
-        # rearranges the ones already there.
+        # Registered `auto=False`: tracked and marked stale like anything else, and never
+        # rebuilt behind anyone's back. That combination did not exist until now, which is why
+        # this plugin previously registered nothing at all -- and so its stored tree was never
+        # invalidated, and `/phylogeny` went on drawing a topology inferred from mutations
+        # that had since been deleted.
         #
-        # A rename hook, though, because the matrix is ordered by `reseq_reference` and
+        # `inputs={INPUT_MUTATIONS}` and deliberately not the filters: `genotypes` reads
+        # ObservedMutation directly rather than through `filter_observed_mutations`, so a
+        # frequency cutoff cannot change this tree. Marked by one, the page would hide itself
+        # after every filter save and ask for a rebuild that would redraw the same answer.
+        #
+        # No register_export_handler -- this plugin derives no new mutation type, it
+        # rearranges the ones already there.
+        from aledb_common.rebuild_registry import (
+            INPUT_MUTATIONS, register_rebuilder,
+        )
+        from aledb_phylogeny import util as plugin_util
+
+        plugin_util.REBUILD_NAME = register_rebuilder(
+            'aledb_phylogeny', plugin_util.refresh_stored_tree,
+            label='Phylogenetic tree', auto=False, inputs={INPUT_MUTATIONS})
+        #
+        # A rename hook as well, because the matrix is ordered by `reseq_reference` and
         # `site_mutation_ids` is a positional list: renaming a contig can move columns and
         # leave the stored indices pointing at the wrong sites. Unlike the post-experiment
         # hook this one isolates failures, so rebuilding here cannot fail someone's upload.
-        from aledb_phylogeny.util import resync_after_rename
-
-        register_sequence_rename_hook(resync_after_rename)
+        register_sequence_rename_hook(plugin_util.resync_after_rename)
 
         # A tree needs lineages that share some mutations and not others. fixation's two ALEs
         # would draw a star, which demonstrates nothing. See examples/phylogeny/README.md.
