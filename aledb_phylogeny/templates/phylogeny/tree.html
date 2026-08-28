@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load view_filter %}
 
 {% block title %}{{ title }}{% endblock %}
 
@@ -146,18 +147,12 @@
         {% endif %}
 
         {% if tree %}
-            {% comment %} What shaped this tree, in the same place every mutation table says
-               it. Not the experiment filter: `genotypes` reads ObservedMutation directly and
-               encodes frequency in three states rather than excluding on it, so its site count
-               will not match the filtered tables and a reader comparing them deserves to know
-               why. {% endcomment %}
-            <div class="row" style="margin: 6px 0 10px 0; color: #666; font-size: 12px;">
-                Built from every stored mutation, without the experiment's frequency cutoff or
-                ignored genes. Frequency is <i>encoded</i> here rather than filtered: a call at
-                100&nbsp;% is derived, an absent one is ancestral, and anything in between is
-                ambiguous (<code>N</code>) rather than treated as absent. The site count will
-                therefore not match the mutation tables.
-            </div>
+            {% comment %} What shaped this tree, said through the same tag every mutation
+               table uses -- `own_rules`, which exists for a page whose rules differ. It was a
+               hand-written paragraph here, which is the one thing the summary mechanism is
+               meant to prevent: a page describing its own filtering in its own words drifts
+               from what it actually does. {% endcomment %}
+            {% view_filter_summary own_rules="Built from every stored mutation, and not through your view filter: frequency is encoded here rather than excluded on. A call at 100% is derived, an absent one is ancestral, and anything in between is ambiguous. The site count will therefore not match the mutation tables." %}
             {% comment %} Same row shape as View and Zoom below, so the three read as one
                block with a common label column. {% endcomment %}
             <div class="phylo-row phylo-stats">

@@ -11,9 +11,7 @@ made the two separable, so this suite is as much about that flag as about the tr
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from aledb_common.rebuild_registry import (
-    INPUT_FILTERS, INPUT_MUTATIONS, is_stale, request_rebuild, run_rebuilds,
-)
+from aledb_common.rebuild_registry import is_stale, request_rebuild, run_rebuilds
 from aledb_experiment.models import (AleExperiment, AleId, Flask, FreezerBox,
                                      Isolate, Media, TechnicalReplicate)
 from aledb_seq.models import Mutation, ObservedMutation, ResequencingExperiment
@@ -84,18 +82,10 @@ class TreeStalenessTestCase(TestCase):
         self.assertFalse(util.is_tree_stale(self.experiment.ale_id))
 
     def test_a_mutation_change_marks_it(self):
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
 
         self.assertTrue(util.is_tree_stale(self.experiment.ale_id))
 
-    def test_a_filter_change_does_not(self):
-        """`genotypes` reads ObservedMutation directly rather than through
-        `filter_observed_mutations`, so a cutoff cannot change this tree. Marking it would
-        hide the page behind a warning asking for a rebuild that would redraw the same
-        answer, and warnings people learn to ignore are worse than none."""
-        request_rebuild(self.experiment.ale_id, changed=INPUT_FILTERS, reason='test')
-
-        self.assertFalse(util.is_tree_stale(self.experiment.ale_id))
 
     def test_nothing_rebuilds_it_on_its_own(self):
         """The whole point of `auto=False`. An import forces every rebuild it can find, and
@@ -123,7 +113,7 @@ class TreeStalenessTestCase(TestCase):
         self.assertNotIn("out of date", html)
 
     def test_a_stale_tree_is_not_rendered(self):
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
 
         html = self._get().content.decode()
 
@@ -133,7 +123,7 @@ class TreeStalenessTestCase(TestCase):
     def test_the_warning_says_when_it_was_built(self):
         """"Out of date" is not actionable on its own -- out of date relative to what, and how
         far? The stored row is kept precisely so the page can say."""
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
 
         html = self._get().content.decode()
 
@@ -143,7 +133,7 @@ class TreeStalenessTestCase(TestCase):
     def test_the_stored_row_is_kept(self):
         """Nothing is discarded on going stale. Every mutation edit throwing away a tree that
         took seconds to infer would be its own problem."""
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
         self._get()
 
         self.assertTrue(PhylogeneticTree.objects.filter(
@@ -163,7 +153,7 @@ class TreeStalenessTestCase(TestCase):
         """`branch_mutations` is a list of bare Mutation ids, and a delete can invalidate
         them. Rendering the subset that still resolves would look like a shorter branch."""
         node = next(iter(self.tree.branch_mutations))
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
 
         response = self.client.get("/phylogeny/branch/%s" % node,
                                    {"ale_experiment_id": self.experiment.ale_id})
@@ -184,7 +174,7 @@ class TreeStalenessTestCase(TestCase):
         """The trap in this whole change. Calling `rebuild_phylogeny` and stopping there
         leaves the tree correct and still declaring itself out of date -- so the page would
         hide a tree it had just built, which is worse than not rebuilding at all."""
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
 
         response = self.client.post(
             "%s?ale_experiment_id=%d" % (PAGE, self.experiment.ale_id),
@@ -199,7 +189,7 @@ class TreeStalenessTestCase(TestCase):
         in it is a different tree. Refreshing an answer and quietly asking something else are
         not the same thing, and `./aledb rebuild` must do the first."""
         util.rebuild_phylogeny(self.experiment.ale_id, include_populations=False)
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
 
         run_rebuilds(self.experiment.ale_id, only=[util.REBUILD_NAME])
 
@@ -222,7 +212,7 @@ class TreeStalenessTestCase(TestCase):
         it. Without that, `load_example`, a rename resync and the Generate button all produced
         a tree that the very next page load hid as out of date -- which is how this was found:
         four of the example suite's branch tests started returning 409."""
-        request_rebuild(self.experiment.ale_id, changed=INPUT_MUTATIONS, reason='test')
+        request_rebuild(self.experiment.ale_id, reason='test')
         self.assertTrue(util.is_tree_stale(self.experiment.ale_id))
 
         util.rebuild_phylogeny(self.experiment.ale_id)

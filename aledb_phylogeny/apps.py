@@ -32,21 +32,21 @@ class PhylogenyConfig(AppConfig):
         # invalidated, and `/phylogeny` went on drawing a topology inferred from mutations
         # that had since been deleted.
         #
-        # `inputs={INPUT_MUTATIONS}` and deliberately not the filters: `genotypes` reads
-        # ObservedMutation directly rather than through `filter_observed_mutations`, so a
-        # frequency cutoff cannot change this tree. Marked by one, the page would hide itself
-        # after every filter save and ask for a rebuild that would redraw the same answer.
+        # It declared `inputs={INPUT_MUTATIONS}` and deliberately not the filters: `genotypes`
+        # reads ObservedMutation directly, so a cutoff could not change this tree, and being
+        # marked by a filter save would have hidden the page behind a warning asking for a
+        # rebuild that redrew the same answer. There are no filter saves now -- a filter belongs
+        # to whoever is reading and lives in their session -- so that false alarm cannot happen
+        # and the vocabulary for declaring independence from it is gone.
         #
         # No register_export_handler -- this plugin derives no new mutation type, it
         # rearranges the ones already there.
-        from aledb_common.rebuild_registry import (
-            INPUT_MUTATIONS, register_rebuilder,
-        )
+        from aledb_common.rebuild_registry import register_rebuilder
         from aledb_phylogeny import util as plugin_util
 
         plugin_util.REBUILD_NAME = register_rebuilder(
             'aledb_phylogeny', plugin_util.refresh_stored_tree,
-            label='Phylogenetic tree', auto=False, inputs={INPUT_MUTATIONS})
+            label='Phylogenetic tree', auto=False)
         #
         # A rename hook as well, because the matrix is ordered by `reseq_reference` and
         # `site_mutation_ids` is a positional list: renaming a contig can move columns and
