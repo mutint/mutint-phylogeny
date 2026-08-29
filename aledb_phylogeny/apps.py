@@ -9,10 +9,7 @@ class PhylogenyConfig(AppConfig):
     def ready(self):
         from django.urls import re_path, include
         from aledb_common.example_registry import register_example_dataset
-        from aledb_common.plugin_registry import (
-            register_plugin_urlpatterns,
-            register_sequence_rename_hook,
-        )
+        from aledb_common.plugin_registry import register_plugin_urlpatterns
         from aledb_common.about_registry import register_about_section
         from aledb_common.nav_registry import EXPERIMENT_SECTION, register_nav_item
 
@@ -26,33 +23,35 @@ class PhylogenyConfig(AppConfig):
         register_about_section(self, name='aledb-phylogeny',
                                template='about/sections/aledb_phylogeny.html')
 
-        # Registered `auto=False`: tracked and marked stale like anything else, and never
-        # rebuilt behind anyone's back. That combination did not exist until now, which is why
-        # this plugin previously registered nothing at all -- and so its stored tree was never
-        # invalidated, and `/phylogeny` went on drawing a topology inferred from mutations
-        # that had since been deleted.
+        # What this registers is a **deletion**, where every other plugin registers a
+        # recomputation -- `PhylogeneticTree` is a cache, and an experiment's cached trees are
+        # thrown away when its mutations move rather than inferred again. See
+        # `util.discard_cached_trees`.
         #
-        # It declared `inputs={INPUT_MUTATIONS}` and deliberately not the filters: `genotypes`
-        # reads ObservedMutation directly, so a cutoff could not change this tree, and being
-        # marked by a filter save would have hidden the page behind a warning asking for a
-        # rebuild that redrew the same answer. There are no filter saves now -- a filter belongs
-        # to whoever is reading and lives in their session -- so that false alarm cannot happen
-        # and the vocabulary for declaring independence from it is gone.
+        # It was `auto=False` until the ALE selection became per-reader, because inferring a
+        # tree costs seconds and nobody had asked for one, so being marked stale and left alone
+        # was the only workable shape. A DELETE costs nothing, so `auto` is back at its default
+        # and this simply runs wherever anything else does -- at the end of an import, on a
+        # mutation edit, from `./aledb rebuild`.
         #
-        # No register_export_handler -- this plugin derives no new mutation type, it
+        # There is one path that marks without running: `aledb_experiment/samples.py` names
+        # this in `request_rebuild(only=...)` on a sample renumber and leaves it out of
+        # `run_rebuilds`, so a renumber does not pay for anything. The page's `ensure_fresh` on
+        # the read path is what turns that mark into a discard.
+        #
+        # No `register_sequence_rename_hook` any more. It existed because `site_mutation_ids`
+        # was a *positional* list and the character matrix is ordered by `reseq_reference`, so
+        # renaming a contig could move columns under stored indices. Nothing stored is
+        # positional now -- `taxon_key` and `branch_mutations` hold Mutation ids, and ids do
+        # not move -- so a rename cannot make a cached tree wrong.
+        #
+        # No register_export_handler either: this plugin derives no new mutation type, it
         # rearranges the ones already there.
         from aledb_common.rebuild_registry import register_rebuilder
         from aledb_phylogeny import util as plugin_util
 
         plugin_util.REBUILD_NAME = register_rebuilder(
-            'aledb_phylogeny', plugin_util.refresh_stored_tree,
-            label='Phylogenetic tree', auto=False)
-        #
-        # A rename hook as well, because the matrix is ordered by `reseq_reference` and
-        # `site_mutation_ids` is a positional list: renaming a contig can move columns and
-        # leave the stored indices pointing at the wrong sites. Unlike the post-experiment
-        # hook this one isolates failures, so rebuilding here cannot fail someone's upload.
-        register_sequence_rename_hook(plugin_util.resync_after_rename)
+            'aledb_phylogeny', plugin_util.discard_cached_trees, label='Phylogenetic tree')
 
         # A tree needs lineages that share some mutations and not others. fixation's two ALEs
         # would draw a star, which demonstrates nothing. See examples/phylogeny/README.md.

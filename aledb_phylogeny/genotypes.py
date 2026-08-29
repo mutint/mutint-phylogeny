@@ -101,8 +101,12 @@ def _is_uncovered(regions, seq_id, position):
     return False
 
 
-def get_samples(ale_experiment_id, include_populations=True):
+def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
     """Ordered ``ResequencingExperiment`` rows that become tips.
+
+    ``ale_ids`` narrows to those ALE labels; ``None`` means every ALE the experiment has, which
+    is what every caller meant before the page grew a menu and is what keeps the exported
+    alignment and the command line unchanged when nobody asks for a subset.
 
     Ordering matches ``aledb_seq.util.get_ordered_reseq_queryset`` -- ALE, then flask, then
     isolate, then technical replicate -- so the alignment is stable between runs. Through
@@ -116,13 +120,15 @@ def get_samples(ale_experiment_id, include_populations=True):
     ).filter(
         tech_rep__isolate__flask__ale_id__ale_experiment__ale_id=ale_experiment_id
     ).order_by(*sample_order())
+    if ale_ids is not None:
+        queryset = queryset.filter(tech_rep__isolate__flask__ale_id__ale_id__in=ale_ids)
     if not include_populations:
         queryset = queryset.exclude(tech_rep__isolate__is_population=True)
     return list(queryset)
 
 
-def build_matrix(ale_experiment_id, include_populations=True):
-    """Return the character matrix for one experiment.
+def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
+    """Return the character matrix for one experiment, or for some of its ALEs.
 
     ``{'taxa': [...], 'labels': {...}, 'states': {taxon: [0|1|None, ...]},
        'chars': {taxon: "ACGT..."}, 'columns': [{...}, ...]}``
@@ -131,14 +137,15 @@ def build_matrix(ale_experiment_id, include_populations=True):
     nucleotide rendering used for the downloadable PHYLIP file. ``columns`` carries each
     column's representative ``Mutation`` ids, in column order.
     """
-    samples = get_samples(ale_experiment_id, include_populations)
+    samples = get_samples(ale_experiment_id, include_populations, ale_ids)
     reseq_ids = [sample.id for sample in samples]
 
     # Only mutations actually observed in an included sample become columns. gdtools builds
     # its master list by merging the .gd files it was given, so a sample left out takes its
     # private mutations with it; keeping them would add constant columns that inflate the site
-    # count while contributing nothing. This is what makes the populations toggle change the
-    # alignment rather than just blank a row.
+    # count while contributing nothing. This is what makes the populations toggle -- and the
+    # ALE menu, which drops samples the same way -- change the alignment rather than just
+    # blank a row.
     observed_ids = set(ObservedMutation.objects.filter(
         sequencing_experiment_id__in=reseq_ids).values_list("mutation_id", flat=True))
 

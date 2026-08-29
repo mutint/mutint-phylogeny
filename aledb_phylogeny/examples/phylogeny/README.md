@@ -1,7 +1,14 @@
 # aledb-phylogeny-example
 
 Load with `./mutint load_example aledb-phylogeny-example`, then open **Phylogeny** for the
-experiment and press *Generate tree*.
+experiment, press *Select all* on the **ALEs** menu, and press *Build tree*.
+
+**Select all matters here.** The page opens on one ALE, because a tree across independent
+lineages is usually a star and the nesting worth reading is within a lineage. This dataset is
+the exception it was built to be: its six lineages are arranged into real clades, and that is
+only visible with all six selected. Opening it on ALE 1 alone draws that lineage's two samples
+and nothing else &mdash; 2 taxa, 6 sites, 5 steps. Everything below describes the six-lineage
+tree.
 
 Six ALE lineages against the 6000 bp synthetic genome, arranged in **two nested clades** so the
 tree has a real topology. `aledb-fixation`'s two lineages would draw a star, which demonstrates

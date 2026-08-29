@@ -1,16 +1,29 @@
-"""Building and reading the stored tree."""
+"""Building a tree, and caching it under the question it answers.
+
+`PhylogeneticTree` is a **cache**. `build_tree` does the work, `rebuild_phylogeny` stores the
+result under its `selection_key`, `get_tree` looks one up, and `discard_cached_trees` throws
+an experiment's away when its mutations move. There is no staleness here and no repair: a tree
+inferred from mutations that have since changed is not partially wrong, it is an answer to a
+question nobody is asking, so it is deleted rather than flagged.
+"""
 
 import logging
 
-from aledb_phylogeny import genotypes, parsimony
+from aledb_phylogeny import genotypes, parsimony, selection
 from aledb_phylogeny.models import PhylogeneticTree
 
 logger = logging.getLogger(__name__)
 
+#: How many built trees to keep per experiment, newest first. Every distinct selection a reader
+#: builds is a row, and the largest tree here serialises to ~300 KB, so the table is unbounded
+#: without a cap. Evicting one somebody is looking at drops them to "no tree for this selection
+#: -- build it", which is one click and a rebuild; an unbounded table is not recoverable.
+MAX_TREES_PER_EXPERIMENT = 8
 
-def build_tree(ale_experiment_id, include_populations=True):
+
+def build_tree(ale_experiment_id, include_populations=True, ale_ids=None):
     """Infer the tree and return everything needed to store it, without touching the DB."""
-    matrix = genotypes.build_matrix(ale_experiment_id, include_populations)
+    matrix = genotypes.build_matrix(ale_experiment_id, include_populations, ale_ids)
     taxa = matrix["taxa"]
     nsites = len(matrix["columns"])
 
@@ -80,128 +93,121 @@ def build_tree(ale_experiment_id, include_populations=True):
                              "flask": matrix["flasks"].get(taxon)}
             for taxon in taxa if taxon != genotypes.ANCESTOR_TAXON
         },
-        "site_mutation_ids": [column["mutation_ids"] for column in matrix["columns"]],
         "branch_mutations": branch_mutations,
         "matrix": matrix,
     }
 
 
-def rebuild_phylogeny(ale_experiment_id, include_populations=True, mark_fresh=True):
-    """Recompute and store the tree for one experiment. Returns the row.
+def rebuild_phylogeny(ale_experiment_id, include_populations=True, ale_ids=None):
+    """Recompute and cache the tree for one selection. Returns the row.
 
-    Clears the experiment's staleness record, because this is the single place a tree row is
-    written and freshness is a property of that write. Without it a tree built by any route
-    other than the registry -- the page's own Generate button, `load_example`, a rename resync
-    -- would read as stale the moment it was built, since a missing `DerivedDataState` row
-    already counts as stale. The page would then hide a tree it had just made.
+    ``ale_ids=None`` means every ALE the experiment has -- what this function meant before the
+    page grew a menu, so the command line and the tests are unchanged -- and it is resolved to
+    the actual labels before storing, because a row has to record *which* ALEs it covered and
+    "all of them at the time" is not that.
 
-    `mark_fresh=False` is for the registered rebuild, which is invoked *by* `run_rebuilds`:
-    that does its own compare-and-set afterwards, and clearing here first would make it find
-    the row already clean and log that the rebuild had been invalidated while it ran.
+    Replaces the row for this selection and leaves every other selection's alone: two readers
+    looking at different ALEs are looking at two rows, not fighting over one.
     """
     import aledb_experiment.models
 
-    built = build_tree(ale_experiment_id, include_populations)
-    experiment = aledb_experiment.models.AleExperiment.objects.get(ale_id=ale_experiment_id)
+    # Before writing a row, make the cache consistent with the mutations as they are now.
+    # Without this a tree built while a discard was still pending would be written beside
+    # rows inferred from the *old* mutations, and clearing the mark afterwards would leave
+    # them there looking current. It is also what stops a tree built on a database where no
+    # rebuild has ever run -- `./aledb rebuild_phylogeny` on a fresh import, or a test -- from
+    # being thrown away by the very next page view, since a missing `DerivedDataState` row
+    # already counts as stale.
+    ensure_current(ale_experiment_id)
 
-    PhylogeneticTree.objects.filter(ale_experiment=experiment).delete()
-    if mark_fresh:
-        _clear_staleness(ale_experiment_id)
-    return PhylogeneticTree.objects.create(
+    experiment = aledb_experiment.models.AleExperiment.objects.get(ale_id=ale_experiment_id)
+    if ale_ids is None:
+        ale_ids = [entry["label"] for entry in selection.available_ales(ale_experiment_id)]
+
+    built = build_tree(ale_experiment_id, include_populations, ale_ids)
+    key = selection.selection_key(ale_ids, include_populations)
+
+    PhylogeneticTree.objects.filter(ale_experiment=experiment, selection_key=key).delete()
+    tree = PhylogeneticTree.objects.create(
         ale_experiment=experiment,
+        ale_ids=list(ale_ids),
+        include_populations=include_populations,
+        selection_key=key,
         newick=built["newick"],
         parsimony_score=built["parsimony_score"],
         n_taxa=built["n_taxa"],
         n_sites=built["n_sites"],
-        include_populations=include_populations,
         taxon_key=built["taxon_key"],
-        site_mutation_ids=built["site_mutation_ids"],
         branch_mutations=built["branch_mutations"],
     )
+    _evict(experiment)
+    return tree
 
 
-def _clear_staleness(ale_experiment_id):
-    """Record that this experiment's tree is current as of now."""
-    if not REBUILD_NAME:
-        return
-    from aledb_common.models import DerivedDataState
-    from django.utils import timezone
-
-    DerivedDataState.objects.update_or_create(
-        name=REBUILD_NAME, ale_experiment_id=ale_experiment_id,
-        defaults={"stale_since": None, "last_error": "", "rebuilt_at": timezone.now()})
+def _evict(experiment):
+    """Keep only the newest `MAX_TREES_PER_EXPERIMENT` rows for this experiment."""
+    keep = PhylogeneticTree.objects.filter(ale_experiment=experiment).order_by(
+        "-built", "-id").values_list("id", flat=True)[:MAX_TREES_PER_EXPERIMENT]
+    PhylogeneticTree.objects.filter(ale_experiment=experiment).exclude(
+        id__in=list(keep)).delete()
 
 
-#: The name `AppConfig.ready()` registered the rebuild under, stored there rather than written
-#: out here -- the registry derives it and hands it back. None until the app is ready, which is
-#: why every reader guards on it.
+#: The name `AppConfig.ready()` registered the invalidation under, stored there rather than
+#: written out here -- the registry derives it and hands it back. None until the app is ready,
+#: which is why every reader guards on it.
 REBUILD_NAME = None
 
 
-def refresh_stored_tree(ale_experiment_id):
-    """The registered rebuild: recompute the stored tree, asking the question it already asked.
+def discard_cached_trees(ale_experiment_id):
+    """Every cached tree for this experiment, gone.
 
-    Registered `auto=False`, so nothing runs this on its own -- an import, a mutation edit and
-    a renumber all merely *mark* the tree stale and the page says so. `./aledb rebuild <id>
-    --only aledb_phylogeny` and the Rebuild button are what call it.
+    This is what is registered with `rebuild_registry`, and it is a *deletion* where the other
+    plugins register a recomputation. A parsimony tree is inferred from the mutations as a
+    whole -- a single added or deleted one can move branches anywhere in it -- so there is no
+    part of a tree built from the old mutations that can be trusted on its own, and
+    `branch_mutations` holds bare `Mutation` ids that a delete can have invalidated outright.
 
-    **`include_populations` comes from the stored row**, not from the default. Refreshing an
-    answer and quietly asking a different question are not the same thing, and the toggle is a
-    question: a tree with population samples in it is a different tree.
+    Recomputing instead was what this did, and it was wrong twice over once the ALE selection
+    became per-reader: it would infer every stored selection again, seconds each, for questions
+    nobody may ask again -- and it kept the row alive long enough to need a staleness flag, an
+    "out of date" banner, and a 409 on the branch endpoint to stop it being read meanwhile.
+    Deleting needs none of that. There is a current tree, or there is none, and "none" is a
+    state the page already had words for.
 
-    **No stored row means nothing to refresh.** A tree is built when somebody asks for one, so
-    `./aledb rebuild --all` must not conjure one for every experiment that never had it -- the
-    same rule `resync_after_rename` has always followed.
+    Registered with `auto` at its default, unlike the recomputation it replaces: the reason for
+    `auto=False` was that inferring a tree costs seconds and nobody had asked for one. A DELETE
+    costs nothing, so it can run wherever anything else does.
     """
-    tree = get_tree(ale_experiment_id)
-    if tree is None:
-        return None
-    return rebuild_phylogeny(ale_experiment_id,
-                             include_populations=tree.include_populations,
-                             mark_fresh=False)
+    PhylogeneticTree.objects.filter(ale_experiment__ale_id=ale_experiment_id).delete()
 
 
-def is_tree_stale(ale_experiment_id):
-    """Whether the stored tree was inferred from mutations that have since changed.
+def ensure_current(ale_experiment_id):
+    """Turn a pending staleness mark into a discard, before anything reads or writes a tree.
 
-    False when the plugin is not fully wired (no `REBUILD_NAME`) and when nothing is stored:
-    "no tree" and "a tree that can no longer be trusted" are different states and the page
-    says different things about them.
+    `run_rebuilds` already does this wherever it is called -- at the end of an import, on a
+    mutation edit -- but one path deliberately marks without running: `aledb_experiment/
+    samples.py` names this plugin in `request_rebuild(only=...)` on a sample renumber and
+    leaves it out of its own `run_rebuilds`, so a renumber does not pay for anything. This is
+    the lazy half of that bargain, and it is the pattern `rebuild_registry.ensure_fresh`
+    exists for.
     """
     if not REBUILD_NAME:
-        return False
-    from aledb_common.rebuild_registry import is_stale
+        return
+    from aledb_common.rebuild_registry import ensure_fresh
 
-    return is_stale(REBUILD_NAME, ale_experiment_id)
+    ensure_fresh(REBUILD_NAME, ale_experiment_id)
 
 
-def resync_after_rename(ale_experiment_id, renames):
-    """Rebuild the stored tree after core renames an experiment's contigs.
+def get_tree(ale_experiment_id, ale_ids, include_populations):
+    """The cached tree for exactly this question, or None.
 
-    Registered on `aledb_common.plugin_registry.register_sequence_rename_hook`. Core rewrites
-    everything it owns -- `Mutation.reseq_reference`, the verbatim `gd_data`, the evidence
-    rows -- but what this plugin *derived* from those names is its own to correct.
-
-    Most of the stored tree survives a rename untouched: `taxon_key`, `branch_mutations` and
-    `site_mutation_ids` all hold Mutation **ids**, and ids do not move. What does not survive
-    is ordering. The character matrix is built `order_by("reseq_reference", "position", "id")`
-    and `site_mutation_ids` is a positional list, so renaming one contig can move its columns
-    relative to another's and leave every index off by some amount. A single-contig experiment
-    is unaffected; a multi-contig one silently attributes sites to the wrong column.
-
-    Rebuilding whole is this plugin's own contract for exactly this reason -- see
-    `PhylogeneticTree`'s docstring -- and it is cheaper than reasoning about which renames
-    perturb the order.
-
-    Only when a tree already exists. A rename must not conjure derived data nobody asked for,
-    and `get_tree` deliberately does not build on demand.
+    Deliberately does not build on demand: a tree is inferred when somebody asks for one, and a
+    read path that quietly spent five seconds inferring one would be a page that sometimes
+    hangs for no reason the reader can see.
     """
-    return refresh_stored_tree(ale_experiment_id)
-
-
-def get_tree(ale_experiment_id):
     return PhylogeneticTree.objects.filter(
-        ale_experiment__ale_id=ale_experiment_id).first()
+        ale_experiment__ale_id=ale_experiment_id,
+        selection_key=selection.selection_key(ale_ids, include_populations)).first()
 
 
 def branch_mutation_queryset(tree, node):

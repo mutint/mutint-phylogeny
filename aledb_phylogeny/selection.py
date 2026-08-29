@@ -1,0 +1,123 @@
+"""Which ALEs a reader has asked for, and the identity that gives the tree they get.
+
+**The selection belongs to the reader, not to the experiment.** An `AleId` is one parallel
+evolution lineage, and a tree drawn across independent lineages is mostly a star -- the nesting
+worth reading is within a lineage, across its flasks. So the page opens on one ALE and the
+reader adds others deliberately, and that choice lives in their session exactly as
+`aledb_filter.view_filter` holds a view filter: it shapes the page you are looking at, it is
+nobody else's business, and it is stored in no table of ours.
+
+That is what turns `PhylogeneticTree` from derived data of record into a cache. A stored tree
+answers a question one reader asked, so it is keyed by that question -- `selection_key` below --
+rather than by the experiment alone.
+
+## The session traps
+
+All of them are `aledb_filter.view_filter`'s, and its module docstring is the long form. In
+short, and they all bite silently:
+
+- **The session uses `JSONSerializer`.** Only JSON-native types survive; no `set`.
+- **Integer dict keys come back as strings.** Keying on `experiment_id` would hit on the write
+  request and miss on every request after -- which reads as "the menu does not stick" and is
+  invisible to a single-request test. Every key here is `str()`.
+- **Mutating a nested dict in place does not save it.** `session[KEY][exp] = x` leaves
+  `session.modified` False and the write is lost with no error. `set_selection` rebuilds and
+  reassigns the whole top-level dict.
+- **One key, not one per experiment.** `SESSION_SAVE_EVERY_REQUEST` is True, so that row is
+  rewritten on every request site-wide; hence `MAX_REMEMBERED_EXPERIMENTS`.
+"""
+
+import hashlib
+import json
+import logging
+
+from django.db.models import Count
+
+from aledb_experiment.models import AleId
+from aledb_experiment.ordering import natural
+
+logger = logging.getLogger(__name__)
+
+#: Every experiment the reader has chosen ALEs for, under one session key:
+#: `{"9": {"ales": ["1", "3"], "pops": true}}`.
+SESSION_KEY = "aledb_phylogeny_selection"
+
+#: How many experiments' selections to remember, oldest evicted first. Bounds a session row
+#: that is rewritten on every single request -- the same reasoning, and the same number, as
+#: `view_filter.MAX_REMEMBERED_EXPERIMENTS`.
+MAX_REMEMBERED_EXPERIMENTS = 20
+
+
+def selection_key(ale_ids, include_populations):
+    """The canonical identity of the question a tree answers.
+
+    Plain `sorted()`, not the natural order `available_ales` presents in: this only has to be
+    *deterministic*, so that ["10", "2"] and ["2", "10"] are one key, and reproducing LPAD's
+    padding rule in Python to achieve that would be a second copy of it for no gain.
+
+    Hashed rather than joined because an ALE label is free text up to 100 characters and an
+    experiment may have many, so the labels themselves do not fit a unique index. Getting this
+    wrong costs a rebuild and nothing else -- a row whose key no longer matches is simply never
+    found again, which is the whole advantage of the table being a cache.
+    """
+    canonical = json.dumps([sorted(str(ale) for ale in ale_ids), bool(include_populations)],
+                           separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def available_ales(ale_experiment_id):
+    """`[{"label": ..., "samples": n}, ...]` for the menu, in the order a person would read.
+
+    Ordered by `aledb_experiment.ordering.natural`, not by the column: `AleId.ale_id` is text,
+    so the database puts `10` before `2`. That helper is what every sample listing already
+    orders by, and reusing it is what makes "the first ALE" here mean the same first ALE the
+    Mutations page's picker shows.
+
+    The starting-strain sentinel (`ale_id == "0"`) is **not** special-cased, which several
+    other listings do. A founder clone is a sample like any other on a tree, and no experiment
+    in this installation files one that way; a rule with no case to apply is a rule to explain
+    and get wrong later.
+    """
+    rows = AleId.objects.filter(
+        ale_experiment__ale_id=ale_experiment_id
+    ).annotate(
+        samples=Count("flask__isolate__technicalreplicate__resequencingexperiment",
+                      distinct=True)
+    ).order_by(natural("ale_id"))
+    return [{"label": row.ale_id, "samples": row.samples} for row in rows]
+
+
+def default_ale_ids(available):
+    """One ALE -- the first -- or nothing when the experiment has none.
+
+    Takes the list `available_ales` returned rather than an experiment id, so a caller that
+    needs both does not ask the database twice.
+    """
+    return [available[0]["label"]] if available else []
+
+
+def get_selection(request, ale_experiment_id, available):
+    """`(ale_ids, include_populations)` for this reader on this experiment.
+
+    Stored labels are **intersected with what still exists**, and an empty intersection falls
+    back to the default. An ALE can be renamed or deleted under a session that outlives it, and
+    a selection that selects nothing would otherwise render a tree of one synthetic ancestor.
+    """
+    stored = (request.session.get(SESSION_KEY) or {}).get(str(ale_experiment_id)) or {}
+    live = [entry["label"] for entry in available]
+    chosen = [label for label in live if label in set(stored.get("ales") or [])]
+    if not chosen:
+        chosen = default_ale_ids(available)
+    return chosen, bool(stored.get("pops", True))
+
+
+def set_selection(request, ale_experiment_id, ale_ids, include_populations):
+    """Remember this reader's choice. Rebuilds the whole top-level dict -- see the traps above."""
+    everything = dict(request.session.get(SESSION_KEY) or {})
+    key = str(ale_experiment_id)
+    everything.pop(key, None)                       # re-inserted last, so it is the newest
+    everything[key] = {"ales": [str(ale) for ale in ale_ids],
+                       "pops": bool(include_populations)}
+    while len(everything) > MAX_REMEMBERED_EXPERIMENTS:
+        everything.pop(next(iter(everything)))
+    request.session[SESSION_KEY] = everything

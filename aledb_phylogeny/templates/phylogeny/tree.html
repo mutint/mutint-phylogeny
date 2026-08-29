@@ -109,6 +109,18 @@
             display: block; padding: 3px 18px; font-size: 12px; line-height: 1.42857143;
             color: #777; white-space: nowrap; }
 
+        /* The ALE menu has almost no rules of its own on purpose: it is the genome browser's
+           sample menu, whose shape Bootstrap's own .dropdown-menu already gives it, and
+           `.aledb-menu` in common.css is the only thing those menus add (the scrollbar past a
+           screenful). Only the sample count needs saying, and it is here rather than in
+           common.css because no other menu carries one. */
+        .phylo-ale-samples { color: #999; font-size: 12px; margin-left: 10px; }
+        .dropdown-menu > .active > a .phylo-ale-samples { color: #dfe8f5; }
+        /* Wraps on a narrow window; without this the rows touch, because .btn-group is an
+           inline-block of floated buttons and a second line sits straight under the first. */
+        .phylo-row { flex-wrap: wrap; row-gap: 6px; }
+        #phylo-pending { margin-left: 2px; }
+
         #phylo-tree .branch { cursor: pointer; }
         #phylo-tree .branch:hover { stroke-width: 4px; }
         #phylo-tree .branch-selected { stroke: #d9534f !important; stroke-width: 4px; }
@@ -124,27 +136,169 @@
     <div class="col-lg-12">
         <h3>Phylogeny</h3>
 
-        {% if can_edit %}
-            <form method="post" action="/phylogeny/?ale_experiment_id={{ ale_experiment_id }}"
-                  style="margin-bottom: 15px;">
-                {% csrf_token %}
-                <label style="font-weight: normal; margin-right: 15px;">
-                    <input type="checkbox" name="include_populations" value="1"
-                           {% if include_populations %}checked{% endif %}>
+        {% comment %} The reader's own question -- which lineages, and whether population
+           samples are in -- and it is theirs: it lives in their session, so changing it
+           changes nobody else's page. Not gated on write access for that reason. A tree is
+           cached under the question it answers, so building one alters no shared row.
+
+           Both controls are applied only when the button is pressed. Inferring a tree costs
+           seconds on a real experiment, so a menu that rebuilt on every tick would build one
+           tree per click on the way to the set you wanted. {% endcomment %}
+        <form method="post" id="phylo-build"
+              action="/phylogeny/?ale_experiment_id={{ ale_experiment_id }}"
+              style="margin-bottom: 15px;">
+            {% csrf_token %}
+            {% comment %} Which tree is on screen. The view builds unless this says the reader
+               is switching to a selection already cached -- so pressing the button on the
+               selection already drawn regenerates it, which is what it always meant. {% endcomment %}
+            <input type="hidden" name="displayed_key" value="{{ displayed_key }}">
+            {% comment %} Filled in from the menu at submit time; `active` on a row is the
+               state, and there is no checkbox to disagree with it. {% endcomment %}
+            <div id="phylo-ale-inputs"></div>
+            <div class="phylo-row">
+                <label class="phylo-row-label">ALEs</label>
+                <div class="btn-group" id="phylo-ale-menu">
+                    <button type="button" class="btn btn-default btn-sm dropdown-toggle"
+                            data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <span id="phylo-ale-count">{{ selected_ale_count }}</span>
+                        of {{ ales|length }} <span class="caret"></span>
+                    </button>
+                    {% comment %} The same shape as the genome browser's sample menu: a
+                       ul.dropdown-menu of <li><a>, where a chosen row is `active` on its <li>
+                       and Bootstrap paints it. `.aledb-menu` is the scroll-past-a-screenful
+                       class those menus share, in common.css. {% endcomment %}
+                    <ul class="dropdown-menu aledb-menu" id="phylo-ale-list">
+                        {% for ale in ales %}
+                            <li data-ale="{{ ale.label }}"{% if ale.selected %} class="active"{% endif %}>
+                                <a href="#"><span class="phylo-ale-name">{{ ale.label }}</span><span
+                                        class="phylo-ale-samples">{{ ale.samples }} sample{{ ale.samples|pluralize }}</span></a>
+                            </li>
+                        {% empty %}
+                            <li class="disabled"><a href="#">no ALEs in this experiment</a></li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                <div class="btn-group">
+                    <button type="button" class="btn btn-default btn-sm" data-ales="all">Select all</button>
+                    <button type="button" class="btn btn-default btn-sm" data-ales="none">Select none</button>
+                </div>
+                <label style="font-weight: normal; margin-left: 8px;">
+                    <input type="checkbox" id="phylo-populations" name="include_populations"
+                           value="1" {% if include_populations %}checked{% endif %}>
                     Include population samples
                 </label>
-                <button type="submit" class="btn btn-primary">
-                    {% if tree %}Regenerate tree
-                    {% elif stale_tree %}Rebuild tree
-                    {% else %}Generate tree{% endif %}
+                <button type="submit" id="phylo-build-button" class="btn btn-default btn-sm">
+                    {% if tree %}Regenerate tree{% else %}Build tree{% endif %}
                 </button>
+                <span class="phylo-hint" id="phylo-pending"></span>
                 {% if tree %}
-                    <span class="phylo-hint" style="margin-left: 12px;">
-                        built {{ tree.built }}
-                    </span>
+                    <span class="phylo-hint">built {{ tree.built }}</span>
                 {% endif %}
-            </form>
-        {% endif %}
+            </div>
+        </form>
+
+        {{ built_selection|json_script:"phylo-built" }}
+        <script>
+        /* The ALE menu. Outside the tree's own script deliberately: it has to work on an
+           experiment with no tree cached, which is exactly when a reader most needs to change
+           what they are asking for. */
+        (function () {
+            var list = document.getElementById("phylo-ale-list");
+            if (!list) { return; }
+            var form = document.getElementById("phylo-build");
+            var inputs = document.getElementById("phylo-ale-inputs");
+            var counter = document.getElementById("phylo-ale-count");
+            var button = document.getElementById("phylo-build-button");
+            var pending = document.getElementById("phylo-pending");
+            var populations = document.getElementById("phylo-populations");
+            var built = JSON.parse(document.getElementById("phylo-built").textContent);
+            var rows = Array.prototype.slice.call(list.querySelectorAll("li[data-ale]"));
+
+            function isOn(row) { return row.classList.contains("active"); }
+            function chosen() {
+                return rows.filter(isOn).map(function (row) {
+                    return row.getAttribute("data-ale");
+                });
+            }
+
+            /* Sorted before comparing, so the answer is about the set rather than the order
+               the rows happen to be in. */
+            function same(a, b) {
+                return a.length === b.length
+                    && a.slice().sort().join("\u0000") === b.slice().sort().join("\u0000");
+            }
+
+            function refresh() {
+                var picked = chosen();
+                counter.textContent = picked.length;
+                button.disabled = picked.length === 0;
+
+                /* The menu is the state; these are only how it is posted. Written on every
+                   change rather than from a submit handler, because `form.submit()` -- which
+                   anything scripting this page would reach for -- does not fire that event,
+                   and a form whose fields are only correct when a human clicks the button is
+                   a trap rather than an economy. */
+                inputs.innerHTML = "";
+                picked.forEach(function (label) {
+                    var field = document.createElement("input");
+                    field.type = "hidden";
+                    field.name = "ale_ids";
+                    field.value = label;
+                    inputs.appendChild(field);
+                });
+
+                /* Say when the menu no longer describes the drawing. Without this the reader
+                   has no way to tell -- ticking does not rebuild, so the tree on screen can be
+                   several clicks out of date with no visible sign. */
+                var stale = !built
+                    || !same(picked, built.ales)
+                    || populations.checked !== built.pops;
+                button.classList.toggle("btn-primary", stale && picked.length > 0);
+                button.classList.toggle("btn-default", !(stale && picked.length > 0));
+
+                /* The label says which of its two jobs it is about to do. "Regenerate" is a
+                   lie the moment the menu stops describing the drawing -- what it would do
+                   then is build the selection you just made, or switch to it if that answer is
+                   already cached, and neither is regenerating anything. */
+                button.textContent = !built ? "Build tree"
+                                   : (stale ? "Apply selection" : "Regenerate tree");
+
+                if (!picked.length) {
+                    pending.textContent = "Select at least one ALE.";
+                } else if (built && stale) {
+                    pending.textContent = "selection changed \u2014 press to apply";
+                } else {
+                    pending.textContent = "";
+                }
+            }
+
+            /* Bootstrap's data-api closes a dropdown on any click inside it, which would shut
+               the menu on every pick. Picking ALEs is the point of this one, so it stays open
+               until the click lands outside. The rows are <a href="#"> to get Bootstrap's own
+               dropdown styling, which is also why the default has to be stopped. */
+            list.addEventListener("click", function (event) {
+                event.stopPropagation();
+                event.preventDefault();
+                var row = event.target.closest("li");
+                if (!row || !row.hasAttribute("data-ale")) { return; }
+                row.classList.toggle("active", !isOn(row));
+                refresh();
+            });
+
+            Array.prototype.forEach.call(
+                form.querySelectorAll("[data-ales]"), function (control) {
+                    control.addEventListener("click", function () {
+                        var on = control.getAttribute("data-ales") === "all";
+                        rows.forEach(function (row) { row.classList.toggle("active", on); });
+                        refresh();
+                    });
+                });
+
+            populations.addEventListener("change", refresh);
+
+            refresh();
+        })();
+        </script>
 
         {% if tree %}
             {% comment %} What shaped this tree, said through the same tag every mutation
@@ -152,7 +306,7 @@
                hand-written paragraph here, which is the one thing the summary mechanism is
                meant to prevent: a page describing its own filtering in its own words drifts
                from what it actually does. {% endcomment %}
-            {% view_filter_summary own_rules="Built from every stored mutation, and not through your view filter: frequency is encoded here rather than excluded on. A call at 100% is derived, an absent one is ancestral, and anything in between is ambiguous. The site count will therefore not match the mutation tables." %}
+            {% view_filter_summary own_rules="Built from the ALEs selected above, and from every stored mutation observed in their samples -- not through your view filter: frequency is encoded here rather than excluded on. A call at 100% is derived, an absent one is ancestral, and anything in between is ambiguous. The site count will therefore not match the mutation tables." %}
             {% comment %} Same row shape as View and Zoom below, so the three read as one
                block with a common label column. {% endcomment %}
             <div class="phylo-row phylo-stats">
@@ -238,7 +392,8 @@
                 <div id="phylo-panel">
                     <h4 id="phylo-branch-title">Mutations on branch</h4>
                     <p class="phylo-hint" id="phylo-branch-hint">Click a branch in the tree
-                        above to list the mutations that occurred on it.</p>
+                        above to list the mutations that occurred on it. Ctrl-click, or a
+                        node's own menu, selects more than one.</p>
                     <div id="phylo-branch"></div>
                 </div>
             </div>
@@ -430,47 +585,125 @@
                    fit that is not re-applied on resize goes stale the moment the box is
                    dragged -- which reads as the tree being clipped by its own frame. */
                 var fitMode = false;
-                /* The selected branch is remembered by NAME, not by element. Changing layout
-                   or tip alignment re-renders the tree and throws every path away, so an
-                   element reference would leave the highlight lost while the panel still
-                   showed that branch's mutations. Names are stable across renders. */
-                var selectedNode = null;
+                /* Selected branches are remembered by NAME, not by element. Changing layout
+                   or tip alignment re-renders the tree and throws every path away, so element
+                   references would leave the highlight lost while the panel still showed those
+                   branches' mutations. Names are stable across renders.
+
+                   A list rather than one name, because a clade is read by looking at several
+                   branches together and the panel merges them. Click order is kept, so the
+                   labels in the hint read in the order they were picked. */
+                var selected = [];
+
+                /* Every refresh takes a ticket and only the newest one may render. Toggling
+                   three branches quickly fires three fetches, and without this the panel shows
+                   whichever *arrived* last -- which on a slow first request is the two-branch
+                   answer landing on top of the three-branch one. */
+                var panelToken = 0;
+
+                var HINT = "Click a branch in the tree above to list the mutations that "
+                         + "occurred on it. Ctrl-click, or a node's own menu, selects more "
+                         + "than one.";
+
+                function isSelected(name) { return selected.indexOf(name) >= 0; }
 
                 function highlight() {
                     Array.prototype.forEach.call(
                         host.querySelectorAll(".branch-selected"),
                         function (el) { el.classList.remove("branch-selected"); });
-                    if (!selectedNode) { return; }
-                    var match = host.querySelector('[data-branch="' + selectedNode + '"]');
-                    if (match) { match.classList.add("branch-selected"); }
+                    selected.forEach(function (name) {
+                        var match = host.querySelector('[data-branch="' + name + '"]');
+                        if (match) { match.classList.add("branch-selected"); }
+                    });
                 }
 
-                function show(node) {
-                    selectedNode = node;
+                function setSelection(names) {
+                    selected = names;
                     highlight();
-                    title.textContent = "Mutations on branch";
+                    refreshPanel();
+                }
+
+                function toggle(name) {
+                    if (!name) { return; }
+                    var at = selected.indexOf(name);
+                    if (at >= 0) { selected.splice(at, 1); } else { selected.push(name); }
+                    highlight();
+                    refreshPanel();
+                }
+
+                function refreshPanel() {
+                    if (!selected.length) {
+                        title.textContent = "Mutations on branch";
+                        hint.textContent = HINT;
+                        panel.innerHTML = "";
+                        return;
+                    }
+
+                    var token = ++panelToken;
+                    title.textContent = selected.length === 1
+                        ? "Mutations on branch"
+                        : "Mutations on " + selected.length + " branches";
                     hint.textContent = "Loading\u2026";
                     panel.innerHTML = "";
-                    fetch("/phylogeny/branch/" + encodeURIComponent(node)
+
+                    /* Names are joined with commas because a name cannot contain one -- the
+                       tree builder strips Newick's metacharacters, of which the comma is one,
+                       and internal nodes are n1, n2, ... Each is still escaped, so the
+                       separator stays the only comma in the path. */
+                    fetch("/phylogeny/branch/"
+                          + selected.map(encodeURIComponent).join(",")
                           + "?ale_experiment_id=" + encodeURIComponent(expId))
                         .then(function (response) {
                             if (!response.ok) { throw new Error("HTTP " + response.status); }
                             return response.json();
                         })
                         .then(function (d) {
+                            if (token !== panelToken) { return; }   // a later toggle owns it
                             if (d.error) { hint.textContent = d.error; return; }
-                            title.textContent = "Mutations on branch \u2014 " + d.label;
+                            title.textContent = (d.nodes.length === 1)
+                                ? "Mutations on branch \u2014 " + d.labels[0]
+                                : "Mutations on " + d.nodes.length + " branches \u2014 "
+                                  + d.labels.join(", ");
                             hint.textContent = d.count + " mutation"
-                                + (d.count === 1 ? "" : "s") + " on this branch.";
+                                + (d.count === 1 ? "" : "s")
+                                + (d.nodes.length === 1 ? " on this branch."
+                                                        : " across these branches.");
                             /* Server-rendered by core's own breseq table partial, so a
                                mutation reads the same here as on the Mutations page. */
                             panel.innerHTML = d.html;
                         })
                         .catch(function (error) {
+                            if (token !== panelToken) { return; }
                             hint.textContent =
-                                "Could not load this branch (" + error.message + ").";
+                                "Could not load this selection (" + error.message + ").";
                         });
                 }
+
+                /* The node menu's entries. Defined once, here, rather than inside draw():
+                   phylotree's addCustomMenu deduplicates on function *identity*, so closures
+                   built per render would stack a fresh copy of every entry on each redraw.
+
+                   phylotree hides the menu itself only for its own entries, so a custom one
+                   has to close it or it stays open over the tree after the click. */
+                function closeNodeMenu() {
+                    var menu = host.querySelector("#d3_layout_phylotree_context_menu");
+                    if (menu) { menu.style.display = "none"; }
+                }
+                function nodeName(node) {
+                    return node && node.data ? node.data.name : null;
+                }
+                /* The root has no branch above it, so there is nothing to select there and no
+                   entry is offered. */
+                function selectable(node) { return !!(node && node.parent); }
+                function anySelected() { return selected.length > 0; }
+                function toggleLabel(node) {
+                    return isSelected(nodeName(node))
+                        ? "Remove branch from selection"
+                        : "Add branch to selection";
+                }
+                function toggleFromMenu(node) { closeNodeMenu(); toggle(nodeName(node)); }
+                function clearLabel() { return "Clear branch selection"; }
+                function clearFromMenu() { closeNodeMenu(); setSelection([]); }
 
                 /* phylotree labels the scale bar with a hardcoded d3 ".2f", so a branch of
                    five mutations reads "5.00", and there is no option for it. Re-pointing the
@@ -618,7 +851,18 @@
                             var name = edge.target.data.name;
                             element.classed("branch", true)
                                    .attr("data-branch", name)
-                                   .on("click", function () { show(name); });
+                                   /* A plain click replaces the selection, which is what a
+                                      click has always done here and what reading one branch
+                                      still wants. Modifier-click adds or removes -- the
+                                      gesture people try before they find the node menu. */
+                                   .on("click", function (event) {
+                                       if (event && (event.ctrlKey || event.metaKey
+                                                     || event.shiftKey)) {
+                                           toggle(name);
+                                       } else {
+                                           setSelection([name]);
+                                       }
+                                   });
                             if (counts[name]) {
                                 element.append("title").text(
                                     counts[name] + " mutation" + (counts[name] === 1 ? "" : "s"));
@@ -626,6 +870,22 @@
                         }
                     });
                     host.appendChild(rendered.show());
+
+                    /* Branch selection from a node's own menu, which is what makes a set of
+                       branches reachable without a modifier key. phylotree's own API:
+                       addCustomMenu(node, label, click, condition) pushes onto node.menu_items,
+                       the label function is called when the menu opens -- so an entry can read
+                       "Add" or "Remove" by the current state -- and the click gets the node.
+
+                       The menu opens on an internal node's circle or a tip's label text.
+                       `internal-names` is false here, so an internal node is reached by its
+                       circle, which the Show nodes checkbox hides; hiding the nodes therefore
+                       hides their menus too. Not worth changing -- the branches themselves are
+                       what the checkbox is for reaching. */
+                    rendered.phylotree.nodes.descendants().forEach(function (node) {
+                        rendered.addCustomMenu(node, toggleLabel, toggleFromMenu, selectable);
+                        rendered.addCustomMenu(node, clearLabel, clearFromMenu, anySelected);
+                    });
 
                     /* Set once, here, rather than on every zoom: the symbols scale with the
                        view like the rest of the tree. phylotree draws these at r=3, and gives
@@ -764,8 +1024,8 @@
 
                     /* Export the tree, not the reader's place in it: drop the selection
                        highlight first, then put it back. */
-                    var keep = selectedNode;
-                    selectedNode = null;
+                    var keep = selected;
+                    selected = [];
                     highlight();
 
                     try {
@@ -805,7 +1065,7 @@
                             height: height
                         };
                     } finally {
-                        selectedNode = keep;
+                        selected = keep;
                         highlight();
                     }
                 }
@@ -935,39 +1195,19 @@
                 draw();
             })();
             </script>
-        {% elif stale_tree %}
-            {% comment %} Distinct from never having been built. The tree is not shown because
-               it was inferred from mutations that have since changed -- its topology, its site
-               count and its branch lists all answer a question nobody is asking any more. The
-               row is kept, so rebuilding is one click. {% endcomment %}
-            <div class="alert alert-warning">
-                <b>This tree is out of date.</b>
-                It was built on {{ stale_tree.built }} from
-                {{ stale_tree.n_taxa }} samples and {{ stale_tree.n_sites }} mutation sites,
-                and the experiment's mutations have changed since. It is not shown, because a
-                parsimony tree is inferred from the mutations as a whole &mdash; a single
-                added or deleted one can move branches anywhere in it, so there is no part of
-                the old tree that can be trusted on its own.
-                {% if can_edit %}
-                    Rebuild it above to see it again.
-                {% else %}
-                    Somebody with write access to this project can rebuild it.
-                {% endif %}
-            </div>
-            <p class="phylo-hint">
-                Nothing has been discarded. The stored tree is kept until it is rebuilt, and
-                <code>./aledb rebuild {{ ale_experiment_id }} --only aledb_phylogeny</code>
-                does the same thing from the command line.
-            </p>
         {% else %}
-            <p>No tree has been built for this experiment yet.</p>
+            {% comment %} One state, not two. There used to be an "out of date" case here as
+               well, for a tree inferred from mutations that had since changed; a tree is now
+               discarded outright when that happens, so what is left is simply that nothing is
+               cached for what this reader is asking. That also covers changing the menu to a
+               selection nobody has built yet. {% endcomment %}
+            <p>No tree has been built for this selection yet.</p>
             <p class="phylo-hint">
                 A maximum parsimony tree is inferred from the mutations already imported: one
                 tip per sequenced sample, one character per unique mutation. It is rooted on a
                 synthetic all-ancestral state standing for the reference genome, which is then
                 pruned, so every tip shown is a real sample. The encoding follows breseq's
                 <code>gdtools PHYLOGENY</code>.
-                {% if not can_edit %}You do not have permission to build one here.{% endif %}
             </p>
         {% endif %}
     </div>
