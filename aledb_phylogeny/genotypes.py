@@ -32,6 +32,7 @@ import os
 
 from aledb_common.store import REFERENCE_FASTA, experiment_reference_path
 from aledb_import.reference import parse_fasta
+from aledb_experiment.ordering import sample_order
 from aledb_seq.models import (Mutation, ObservedMutation, ResequencingExperiment,
                               UnassignedMissingCoverageEvidence)
 
@@ -104,18 +105,17 @@ def get_samples(ale_experiment_id, include_populations=True):
     """Ordered ``ResequencingExperiment`` rows that become tips.
 
     Ordering matches ``aledb_seq.util.get_ordered_reseq_queryset`` -- ALE, then flask, then
-    isolate, then technical replicate -- so the alignment is stable between runs.
+    isolate, then technical replicate -- so the alignment is stable between runs. Through
+    the same helper, not a copy of the field names: the ALE and the isolate are text
+    columns, so ordering them numerically takes `aledb_experiment.ordering.sample_order`,
+    and a tree whose tips came out in a different order than the tables' columns would be
+    read as a different tree.
     """
     queryset = ResequencingExperiment.objects.select_related(
         "tech_rep__isolate__flask__ale_id"
     ).filter(
         tech_rep__isolate__flask__ale_id__ale_experiment__ale_id=ale_experiment_id
-    ).order_by(
-        "tech_rep__isolate__flask__ale_id__ale_id",
-        "tech_rep__isolate__flask__flask_number",
-        "tech_rep__isolate__isolate_number",
-        "tech_rep__tech_rep_number",
-    )
+    ).order_by(*sample_order())
     if not include_populations:
         queryset = queryset.exclude(tech_rep__isolate__is_population=True)
     return list(queryset)
