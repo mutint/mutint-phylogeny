@@ -306,7 +306,7 @@
                hand-written paragraph here, which is the one thing the summary mechanism is
                meant to prevent: a page describing its own filtering in its own words drifts
                from what it actually does. {% endcomment %}
-            {% view_filter_summary own_rules="Built from the ALEs selected above, and from every stored mutation observed in their samples -- not through your view filter: frequency is encoded here rather than excluded on. A call at 100% is derived, an absent one is ancestral, and anything in between is ambiguous. The site count will therefore not match the mutation tables." %}
+            {% view_filter_summary own_rules="Built from the ALEs selected above, and from every stored mutation observed in their samples -- not through your view filter: frequency is encoded here rather than excluded on. A call at 100% is derived, an absent one has the reference state, and anything in between is ambiguous. The site count will therefore not match the mutation tables. The experiment's designated ancestor is excluded before the matrix is built, so it is not a tip and its mutations are not sites." %}
             {% comment %} Same row shape as View and Zoom below, so the three read as one
                block with a common label column. {% endcomment %}
             <div class="phylo-row phylo-stats">

@@ -32,14 +32,30 @@ import os
 
 from aledb_common.store import REFERENCE_FASTA, experiment_reference_path
 from aledb_import.reference import parse_fasta
+from aledb_experiment.ancestor import exclude_ancestor_samples
 from aledb_experiment.ordering import sample_order
-from aledb_seq.models import (Mutation, ObservedMutation, ResequencingExperiment,
+from aledb_seq.util import observations_for_samples
+from aledb_seq.models import (Mutation, ResequencingExperiment,
                               UnassignedMissingCoverageEvidence)
 
 from aledb_phylogeny import parsimony
 
 logger = logging.getLogger(__name__)
 
+#: The synthetic root taxon: the reference genome, all-ANCESTRAL at every site.
+#:
+#: **Two senses of "ancestor" meet here, and they are not the same thing.** This one is the
+#: reference sequence, the state a column is measured against. The other is
+#: `AleExperiment.ancestor`, a real sequenced sample that an experiment designates and whose
+#: mutations are subtracted before this matrix is built.
+#:
+#: Subtraction makes this root *more* honest than it was, rather than less. Its character at
+#: each site is the reference base, which was quietly wrong wherever the real ancestor already
+#: differed from the reference -- and those are exactly the sites subtraction removes. Every
+#: column that survives genuinely does have the reference base as its ancestral state.
+#:
+#: Replacing this synthetic root with the designated sample's own genotype is a further step
+#: and deliberately not taken here: the sample is excluded from the matrix, so it has no row.
 ANCESTOR_TAXON = "ancestor"
 
 # breseq's identity fields, which are narrower than ALEdb's dedup key -- see _column_key.
@@ -124,6 +140,13 @@ def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
         queryset = queryset.filter(tech_rep__isolate__flask__ale_id__ale_id__in=ale_ids)
     if not include_populations:
         queryset = queryset.exclude(tech_rep__isolate__is_population=True)
+
+    # The designated ancestor is never a tip. Beyond the general rule that it is excluded from
+    # every analysis, leaving it in would be actively wrong *here*: its own mutations are
+    # subtracted from the matrix, so its row comes out all-ANCESTRAL -- identical to the
+    # synthetic root below -- and parsimony would be handed two indistinguishable taxa to hang
+    # off an arbitrary zero-length branch.
+    queryset = exclude_ancestor_samples(queryset, ale_experiment_id)
     return list(queryset)
 
 
@@ -146,8 +169,8 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
     # count while contributing nothing. This is what makes the populations toggle -- and the
     # ALE menu, which drops samples the same way -- change the alignment rather than just
     # blank a row.
-    observed_ids = set(ObservedMutation.objects.filter(
-        sequencing_experiment_id__in=reseq_ids).values_list("mutation_id", flat=True))
+    observed_ids = set(observations_for_samples(reseq_ids, ale_experiment_id)
+                       .values_list("mutation_id", flat=True))
 
     mutations = Mutation.objects.filter(
         ale_experiment__ale_id=ale_experiment_id, id__in=observed_ids
@@ -188,8 +211,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
 
     nsites = len(columns)
     frequencies = {}
-    for observed in ObservedMutation.objects.filter(
-            sequencing_experiment_id__in=reseq_ids).only(
+    for observed in observations_for_samples(reseq_ids, ale_experiment_id).only(
             "sequencing_experiment_id", "mutation_id", "frequency"):
         index = mutation_to_column.get(observed.mutation_id)
         if index is None:
