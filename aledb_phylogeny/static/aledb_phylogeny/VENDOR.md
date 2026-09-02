@@ -12,7 +12,8 @@ the same reason `igv.min.js` is vendored in aledb-core.
 
 phylotree.js is MIT. **d3 v7 is bundled inside `phylotree.min.js`** — the UMD factory takes only
 `(exports, underscore, lodash)`, and the sole `d3.` in the file is inside an error string. So
-this does not collide with the d3 3.5.1 that aledb-core vendors for the needle plot.
+this does not collide with the d3 3.5.1 that aledb-needle vendors for the needle plot (which
+was in aledb-core when this was written).
 
 **Load order matters.** The UMD factory reads underscore from `window._` and lodash from
 `window._$1` — two libraries that both normally claim `_`. Load underscore, then lodash, then
