@@ -35,13 +35,13 @@ class ExampleDatasetTestCase(TestCase):
         cls.experiment = AleExperiment.objects.get(name=DATASET)
 
     def test_the_dataset_loads_seven_samples(self):
-        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        tree = util.rebuild_phylogeny(self.experiment.id)
         self.assertEqual(7, tree.n_taxa,
                          "the seven sequenced samples; the synthetic ancestor roots the "
                          "tree and is then pruned, so it is not one of them")
 
     def test_expected_site_and_step_counts(self):
-        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        tree = util.rebuild_phylogeny(self.experiment.id)
         self.assertEqual(13, tree.n_sites)
         self.assertEqual(12, tree.parsimony_score,
                          "13 sites but 12 steps: the polymorphic site is ambiguous in the "
@@ -51,7 +51,7 @@ class ExampleDatasetTestCase(TestCase):
     def test_the_two_clades_are_recovered(self):
         from aledb_phylogeny import genotypes, parsimony
 
-        built = util.build_tree(self.experiment.ale_id)
+        built = util.build_tree(self.experiment.id)
         matrix = built["matrix"]
         label_of = {taxon: matrix["labels"][taxon] for taxon in matrix["taxa"]}
 
@@ -69,7 +69,7 @@ class ExampleDatasetTestCase(TestCase):
 
     def test_every_internal_branch_carries_exactly_one_mutation(self):
         """The data has no homoplasy, so each shared mutation marks one branch and no other."""
-        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        tree = util.rebuild_phylogeny(self.experiment.id)
         internal = {name: ids for name, ids in tree.branch_mutations.items()
                     if name.startswith("n")}
         self.assertTrue(internal, "there should be internal branches")
@@ -83,7 +83,7 @@ class ExampleDatasetTestCase(TestCase):
         The dataset has exactly one population sample -- ALE 1's flask 500, marked with -p in
         its .gd COMMAND line -- and six clonal ones.
         """
-        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        tree = util.rebuild_phylogeny(self.experiment.id)
         statuses = [entry["population"] for entry in tree.taxon_key.values()]
         self.assertEqual(7, len(statuses), "every tip is answered")
         self.assertEqual(1, sum(1 for value in statuses if value),
@@ -94,14 +94,14 @@ class ExampleDatasetTestCase(TestCase):
         self.assertEqual(["A1_F500_I1_R1"], population)
 
     def test_excluding_populations_leaves_only_clones(self):
-        tree = util.rebuild_phylogeny(self.experiment.ale_id, include_populations=False)
+        tree = util.rebuild_phylogeny(self.experiment.id, include_populations=False)
         self.assertFalse(any(entry["population"] for entry in tree.taxon_key.values()))
 
     def test_the_ancestor_is_not_shown(self):
         """It roots the tree and is then pruned: it is a synthetic all-ancestral row standing
         for the reference genome, never a sequenced sample, so it is not a tip anyone should
         be shown."""
-        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        tree = util.rebuild_phylogeny(self.experiment.id)
         self.assertNotIn("ancestor", tree.newick)
         self.assertNotIn("ancestor", tree.taxon_key)
         for entry in tree.taxon_key.values():
@@ -119,7 +119,7 @@ class ExampleDatasetTestCase(TestCase):
         # to be stored as `site_mutation_ids` and are not any more -- that field was written
         # on every build and read by nothing. The character matrix it was a copy of is right
         # here, so the comparison is against the source instead of against a cache of it.
-        built = util.build_tree(self.experiment.ale_id)
+        built = util.build_tree(self.experiment.id)
         placed = set()
         for ids in built["branch_mutations"].values():
             placed.update(ids)
@@ -137,7 +137,7 @@ class ExampleDatasetTestCase(TestCase):
                          "all 12 steps stay on named branches after the prune")
 
     def test_excluding_populations_drops_the_sample_and_its_private_column(self):
-        tree = util.rebuild_phylogeny(self.experiment.ale_id, include_populations=False)
+        tree = util.rebuild_phylogeny(self.experiment.id, include_populations=False)
         self.assertEqual(6, tree.n_taxa, "the six clonal samples")
         self.assertEqual(12, tree.n_sites,
                          "the polymorphic mutation was carried only by the population sample")
@@ -146,7 +146,7 @@ class ExampleDatasetTestCase(TestCase):
     def test_newick_is_parseable_and_carries_only_real_samples(self):
         from Bio import Phylo
 
-        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        tree = util.rebuild_phylogeny(self.experiment.id)
         parsed = Phylo.read(StringIO(tree.newick), "newick")
         self.assertEqual(7, parsed.count_terminals(),
                          "the ancestor roots the tree and is pruned before it is drawn")
@@ -162,7 +162,7 @@ class ExampleDatasetTestCase(TestCase):
         """
         from Bio import Phylo
 
-        tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        tree = util.rebuild_phylogeny(self.experiment.id)
         parsed = Phylo.read(StringIO(tree.newick), "newick")
         names = sorted(tip.name for tip in parsed.get_terminals())
         self.assertEqual(7, len(set(names)), "every tip must have a distinct name")
@@ -173,8 +173,8 @@ class ExampleDatasetTestCase(TestCase):
                           "every printed name must be resolvable back to a sample")
 
     def test_rebuild_replaces_rather_than_accumulates(self):
-        util.rebuild_phylogeny(self.experiment.ale_id)
-        util.rebuild_phylogeny(self.experiment.ale_id)
+        util.rebuild_phylogeny(self.experiment.id)
+        util.rebuild_phylogeny(self.experiment.id)
         self.assertEqual(1, PhylogeneticTree.objects.filter(
             ale_experiment=self.experiment).count())
 
@@ -200,16 +200,16 @@ class ExamplePageTestCase(TestCase):
         building the row without recording the choice leaves the page looking somewhere else.
         """
         labels = [entry["label"]
-                  for entry in selection.available_ales(self.experiment.ale_id)]
+                  for entry in selection.available_ales(self.experiment.id)]
         response = self.client.post(
-            "/phylogeny/?ale_experiment_id=%s" % self.experiment.ale_id,
+            "/phylogeny/?ale_experiment_id=%s" % self.experiment.id,
             {"ale_ids": labels, "include_populations": "1"})
         self.assertEqual(302, response.status_code)
-        return util.get_tree(self.experiment.ale_id, labels, True)
+        return util.get_tree(self.experiment.id, labels, True)
 
     def test_page_renders_before_a_tree_exists(self):
         response = self.client.get("/phylogeny/",
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         self.assertIn(b"No tree has been built", response.content)
 
@@ -217,7 +217,7 @@ class ExamplePageTestCase(TestCase):
         self._build_all()
 
         response = self.client.get("/phylogeny/",
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         self.assertIn(b"phylo-newick", response.content)
         self.assertIn(b"Regenerate tree", response.content)
@@ -227,7 +227,7 @@ class ExamplePageTestCase(TestCase):
         ancestor alone. The menu disables the button, so this is only reachable by hand, and
         it has to say so rather than silently building a one-taxon tree."""
         response = self.client.post(
-            "/phylogeny/?ale_experiment_id=%s" % self.experiment.ale_id,
+            "/phylogeny/?ale_experiment_id=%s" % self.experiment.id,
             {"include_populations": "1"})
         self.assertEqual(200, response.status_code)
         self.assertIn(b"Select at least one ALE", response.content)
@@ -249,7 +249,7 @@ class ExamplePageTestCase(TestCase):
                           if gene]
 
         response = self.client.get("/phylogeny/branch/%s" % node,
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         payload = response.json()
         self.assertEqual(1, payload["count"])
@@ -271,7 +271,7 @@ class ExamplePageTestCase(TestCase):
         node = next(name for name, ids in tree.branch_mutations.items()
                     if name.startswith("n") and ids)
         response = self.client.get("/phylogeny/branch/%s" % node,
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
         self.assertNotIn("breseq-freq", response.json()["html"])
 
     def test_a_branch_with_no_mutations_says_so(self):
@@ -281,7 +281,7 @@ class ExamplePageTestCase(TestCase):
         if not empty:
             self.skipTest("every branch on this dataset carries a mutation")
         response = self.client.get("/phylogeny/branch/%s" % empty[0],
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
         payload = response.json()
         self.assertEqual(0, payload["count"])
         self.assertIn("No mutations occurred on this branch", payload["html"])
@@ -306,20 +306,20 @@ class ExamplePageTestCase(TestCase):
                       "the hyphen must survive into the tree, being legal in Newick")
 
         response = self.client.get("/phylogeny/branch/Ara-1_500gen_762B",
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         self.assertEqual(["Ara-1_500gen_762B"], response.json()["labels"])
 
     def test_branch_endpoint_without_a_tree_is_a_404_not_a_500(self):
         response = self.client.get("/phylogeny/branch/n1",
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
         self.assertEqual(404, response.status_code)
 
     def test_downloads_reproduce_the_gdtools_artifacts(self):
         # All six lineages: the counts below are the README's, and the page would otherwise
         # be downloading the one-ALE default.
         self._build_all()
-        base = {"ale_experiment_id": self.experiment.ale_id}
+        base = {"ale_experiment_id": self.experiment.id}
 
         genotypes_response = self.client.get("/phylogeny/download/genotypes", base)
         self.assertEqual(200, genotypes_response.status_code)
@@ -361,19 +361,19 @@ class RebuildCommandTestCase(TestCase):
         its two samples -- which is why the six-lineage answer needs asking for."""
         PhylogeneticTree.objects.all().delete()
         out = StringIO()
-        call_command("rebuild_phylogeny", self.experiment.ale_id, stdout=out)
+        call_command("rebuild_phylogeny", self.experiment.id, stdout=out)
         self.assertEqual(1, PhylogeneticTree.objects.count())
         self.assertIn("ALE 1: 2 taxa", out.getvalue())
 
     def test_all_ales_builds_the_tree_the_readme_describes(self):
         PhylogeneticTree.objects.all().delete()
         out = StringIO()
-        call_command("rebuild_phylogeny", self.experiment.ale_id, all_ales=True, stdout=out)
+        call_command("rebuild_phylogeny", self.experiment.id, all_ales=True, stdout=out)
         self.assertIn("7 taxa, 13 sites, 12 steps", out.getvalue())
 
     def test_named_ales_build_only_those_lineages(self):
         out = StringIO()
-        call_command("rebuild_phylogeny", self.experiment.ale_id, ales=["1", "2", "3"],
+        call_command("rebuild_phylogeny", self.experiment.id, ales=["1", "2", "3"],
                      stdout=out)
         self.assertIn("ALE 1,2,3: 4 taxa", out.getvalue())
 
@@ -383,12 +383,12 @@ class RebuildCommandTestCase(TestCase):
         from django.core.management.base import CommandError
 
         with self.assertRaises(CommandError):
-            call_command("rebuild_phylogeny", self.experiment.ale_id, ales=["99"],
+            call_command("rebuild_phylogeny", self.experiment.id, ales=["99"],
                          stdout=StringIO())
 
     def test_command_honours_exclude_populations(self):
         out = StringIO()
-        call_command("rebuild_phylogeny", self.experiment.ale_id, all_ales=True,
+        call_command("rebuild_phylogeny", self.experiment.id, all_ales=True,
                      exclude_populations=True, stdout=out)
         self.assertIn("6 taxa, 12 sites, 12 steps", out.getvalue())
 

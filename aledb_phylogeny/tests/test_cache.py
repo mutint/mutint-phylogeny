@@ -55,7 +55,7 @@ class TreeCacheTestCase(TestCase):
         self.private_to_ale_2 = self._mutation(40)
         self._observe(self.d, self.private_to_ale_2)
 
-        self.tree = util.rebuild_phylogeny(self.experiment.ale_id)
+        self.tree = util.rebuild_phylogeny(self.experiment.id)
         self.all_ales = list(self.tree.ale_ids)
 
     def _sample(self, ale, flask_number):
@@ -76,14 +76,14 @@ class TreeCacheTestCase(TestCase):
                                                mutation=mutation, present=True, frequency=1)
 
     def _get(self):
-        return self.client.get(PAGE, {"ale_experiment_id": self.experiment.ale_id})
+        return self.client.get(PAGE, {"ale_experiment_id": self.experiment.id})
 
     def _post(self, ale_ids, populations=True):
         data = {"ale_ids": ale_ids}
         if populations:
             data["include_populations"] = "1"
         return self.client.post(
-            "%s?ale_experiment_id=%s" % (PAGE, self.experiment.ale_id), data)
+            "%s?ale_experiment_id=%s" % (PAGE, self.experiment.id), data)
 
     # --- what throws it away ---------------------------------------------------------------
 
@@ -91,8 +91,8 @@ class TreeCacheTestCase(TestCase):
         self._post(["1"])                       # a second selection, so there are two rows
         self.assertEqual(2, PhylogeneticTree.objects.count())
 
-        request_rebuild(self.experiment.ale_id, reason="test")
-        run_rebuilds(self.experiment.ale_id)
+        request_rebuild(self.experiment.id, reason="test")
+        run_rebuilds(self.experiment.id)
 
         self.assertEqual(0, PhylogeneticTree.objects.count())
 
@@ -100,12 +100,12 @@ class TreeCacheTestCase(TestCase):
         """The reason `auto=False` is gone. It was there because inferring a tree costs
         seconds and nobody had asked for one; a DELETE costs nothing, so this now runs
         wherever any other rebuild does -- at the end of an import, on a mutation edit."""
-        request_rebuild(self.experiment.ale_id, reason="test")
+        request_rebuild(self.experiment.id, reason="test")
 
-        run_rebuilds(self.experiment.ale_id, force=True)     # not named in `only=`
+        run_rebuilds(self.experiment.id, force=True)     # not named in `only=`
 
         self.assertEqual(0, PhylogeneticTree.objects.count())
-        self.assertFalse(is_stale(util.REBUILD_NAME, self.experiment.ale_id))
+        self.assertFalse(is_stale(util.REBUILD_NAME, self.experiment.id))
 
     def test_the_read_path_discards_on_a_mark_that_never_ran(self):
         """One path marks without running: `aledb_experiment/samples.py` names this plugin in
@@ -113,7 +113,7 @@ class TreeCacheTestCase(TestCase):
         `run_rebuilds`, so a renumber does not pay for anything. `ensure_fresh` on the page is
         the lazy half of that bargain -- without it the reader would be shown a tree whose tip
         labels are the numbers the samples used to have."""
-        request_rebuild(self.experiment.ale_id, only=[util.REBUILD_NAME], reason="renumber")
+        request_rebuild(self.experiment.id, only=[util.REBUILD_NAME], reason="renumber")
 
         html = self._get().content.decode()
 
@@ -124,8 +124,8 @@ class TreeCacheTestCase(TestCase):
         """A missing `DerivedDataState` row already counts as stale, so a tree built by any
         route on a clean database would be thrown away by the very next page view unless the
         registry clears the mark when the discard runs."""
-        run_rebuilds(self.experiment.ale_id, only=[util.REBUILD_NAME], force=True)
-        util.rebuild_phylogeny(self.experiment.ale_id)
+        run_rebuilds(self.experiment.id, only=[util.REBUILD_NAME], force=True)
+        util.rebuild_phylogeny(self.experiment.id)
 
         self._get()
 
@@ -137,28 +137,28 @@ class TreeCacheTestCase(TestCase):
         self._post(["1"])
 
         self.assertEqual(2, PhylogeneticTree.objects.count())
-        self.assertIsNotNone(util.get_tree(self.experiment.ale_id, self.all_ales, True))
-        self.assertIsNotNone(util.get_tree(self.experiment.ale_id, ["1"], True))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, True))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, ["1"], True))
 
     def test_the_populations_answer_is_part_of_the_question(self):
-        util.rebuild_phylogeny(self.experiment.ale_id, include_populations=False)
+        util.rebuild_phylogeny(self.experiment.id, include_populations=False)
 
-        self.assertIsNotNone(util.get_tree(self.experiment.ale_id, self.all_ales, True))
-        self.assertIsNotNone(util.get_tree(self.experiment.ale_id, self.all_ales, False))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, True))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, False))
 
     def test_rebuilding_one_selection_replaces_only_its_own_row(self):
-        first = util.get_tree(self.experiment.ale_id, self.all_ales, True)
+        first = util.get_tree(self.experiment.id, self.all_ales, True)
         self._post(["1"])
 
-        util.rebuild_phylogeny(self.experiment.ale_id, ale_ids=["1"])
+        util.rebuild_phylogeny(self.experiment.id, ale_ids=["1"])
 
         self.assertEqual(2, PhylogeneticTree.objects.count())
         self.assertEqual(first.pk,
-                         util.get_tree(self.experiment.ale_id, self.all_ales, True).pk)
+                         util.get_tree(self.experiment.id, self.all_ales, True).pk)
 
     def test_one_ale_leaves_the_other_ales_samples_and_columns_out(self):
         self._post(["1"])
-        tree = util.get_tree(self.experiment.ale_id, ["1"], True)
+        tree = util.get_tree(self.experiment.id, ["1"], True)
 
         self.assertEqual(3, tree.n_taxa)
         # ALE 2's private mutation is not a column at all: columns are the mutations observed
@@ -173,11 +173,11 @@ class TreeCacheTestCase(TestCase):
         original = util.MAX_TREES_PER_EXPERIMENT
         util.MAX_TREES_PER_EXPERIMENT = 2
         try:
-            util.rebuild_phylogeny(self.experiment.ale_id, ale_ids=["1"])
-            util.rebuild_phylogeny(self.experiment.ale_id, ale_ids=["2"])
+            util.rebuild_phylogeny(self.experiment.id, ale_ids=["1"])
+            util.rebuild_phylogeny(self.experiment.id, ale_ids=["2"])
 
             self.assertEqual(2, PhylogeneticTree.objects.count())
-            self.assertIsNone(util.get_tree(self.experiment.ale_id, self.all_ales, True),
+            self.assertIsNone(util.get_tree(self.experiment.id, self.all_ales, True),
                               "the oldest selection is the one evicted")
         finally:
             util.MAX_TREES_PER_EXPERIMENT = original
@@ -214,26 +214,26 @@ class TreeCacheTestCase(TestCase):
 
     def test_switching_to_a_cached_selection_does_not_rebuild(self):
         self._post(["1"])
-        built_at = util.get_tree(self.experiment.ale_id, ["1"], True).built
+        built_at = util.get_tree(self.experiment.id, ["1"], True).built
 
         self._post(self.all_ales)               # away
         self._post(["1"])                       # and back
 
-        self.assertEqual(built_at, util.get_tree(self.experiment.ale_id, ["1"], True).built)
+        self.assertEqual(built_at, util.get_tree(self.experiment.id, ["1"], True).built)
 
     def test_pressing_the_button_on_the_displayed_selection_regenerates(self):
         """The other half of that rule, and what makes one button mean both things: switching
         is instant when the answer is cached, and pressing it where you are rebuilds."""
         self._post(["1"])
-        tree = util.get_tree(self.experiment.ale_id, ["1"], True)
+        tree = util.get_tree(self.experiment.id, ["1"], True)
 
         response = self.client.post(
-            "%s?ale_experiment_id=%s" % (PAGE, self.experiment.ale_id),
+            "%s?ale_experiment_id=%s" % (PAGE, self.experiment.id),
             {"ale_ids": ["1"], "include_populations": "1",
              "displayed_key": tree.selection_key})
 
         self.assertEqual(302, response.status_code)
-        self.assertNotEqual(tree.pk, util.get_tree(self.experiment.ale_id, ["1"], True).pk)
+        self.assertNotEqual(tree.pk, util.get_tree(self.experiment.id, ["1"], True).pk)
 
     def test_a_deleted_ale_drops_out_of_a_stored_selection(self):
         """A session outlives the rows it names. Without the intersection a selection could
@@ -242,12 +242,12 @@ class TreeCacheTestCase(TestCase):
         self._post(["1", "2"])
         self.other_ale.delete()
 
-        available = selection.available_ales(self.experiment.ale_id)
+        available = selection.available_ales(self.experiment.id)
         response = self._get()
         request = response.wsgi_request
 
         self.assertEqual((["1"], True),
-                         selection.get_selection(request, self.experiment.ale_id, available))
+                         selection.get_selection(request, self.experiment.id, available))
 
     # --- who may build -----------------------------------------------------------------------
 
@@ -271,7 +271,7 @@ class TreeCacheTestCase(TestCase):
         response = self._post(["2"])
 
         self.assertEqual(302, response.status_code)
-        self.assertIsNotNone(util.get_tree(self.experiment.ale_id, ["2"], True))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, ["2"], True))
 
     def test_a_lock_does_not_stop_a_reader_building_one(self):
         """A lock guards the dataset, and a cached tree is not the dataset. Derived-data
@@ -281,30 +281,30 @@ class TreeCacheTestCase(TestCase):
         response = self._post(["2"])
 
         self.assertEqual(302, response.status_code)
-        self.assertIsNotNone(util.get_tree(self.experiment.ale_id, ["2"], True))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, ["2"], True))
 
     # --- the branch endpoint ---------------------------------------------------------------
 
     def test_branches_answer_for_the_readers_own_selection(self):
         self._post(["1"])
-        tree = util.get_tree(self.experiment.ale_id, ["1"], True)
+        tree = util.get_tree(self.experiment.id, ["1"], True)
         node = next(name for name, ids in tree.branch_mutations.items() if ids)
 
         response = self.client.get("%sbranch/%s" % (PAGE, node),
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
 
         self.assertEqual(200, response.status_code)
         self.assertEqual([node], response.json()["nodes"])
 
     def test_several_branches_merge_into_one_deduplicated_table(self):
         self._post(["1"])
-        tree = util.get_tree(self.experiment.ale_id, ["1"], True)
+        tree = util.get_tree(self.experiment.id, ["1"], True)
         carrying = [name for name, ids in tree.branch_mutations.items() if ids][:2]
         self.assertEqual(2, len(carrying), "need two branches carrying mutations")
         expected = len({mid for name in carrying for mid in tree.branch_mutations[name]})
 
         response = self.client.get("%sbranch/%s" % (PAGE, ",".join(carrying)),
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
 
         payload = response.json()
         self.assertEqual(carrying, payload["nodes"])
@@ -315,10 +315,10 @@ class TreeCacheTestCase(TestCase):
         """Not a 409. A tree inferred from mutations that have since moved is not shown behind
         a warning any more -- it is gone, and the honest answer is that there is no tree."""
         self._post(["1"])
-        request_rebuild(self.experiment.ale_id, reason="test")
-        run_rebuilds(self.experiment.ale_id)
+        request_rebuild(self.experiment.id, reason="test")
+        run_rebuilds(self.experiment.id)
 
         response = self.client.get("%sbranch/n1" % PAGE,
-                                   {"ale_experiment_id": self.experiment.ale_id})
+                                   {"ale_experiment_id": self.experiment.id})
 
         self.assertEqual(404, response.status_code)

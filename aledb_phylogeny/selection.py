@@ -79,7 +79,7 @@ def available_ales(ale_experiment_id):
     and get wrong later.
     """
     rows = AleId.objects.filter(
-        ale_experiment__ale_id=ale_experiment_id
+        ale_experiment_id=ale_experiment_id
     ).annotate(
         samples=Count("flask__isolate__technicalreplicate__resequencingexperiment",
                       distinct=True)

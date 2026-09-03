@@ -48,7 +48,7 @@ class Command(BaseCommand):
         experiment_id = options.get("experiment_id")
         if experiment_id is not None:
             try:
-                experiments = [AleExperiment.objects.get(ale_id=experiment_id)]
+                experiments = [AleExperiment.objects.get(pk=experiment_id)]
             except AleExperiment.DoesNotExist:
                 raise CommandError("no such experiment: %s" % experiment_id)
         else:
@@ -63,7 +63,7 @@ class Command(BaseCommand):
             raise CommandError("--ale and --all-ales say different things; pick one")
 
         for experiment in experiments:
-            available = selection.available_ales(experiment.ale_id)
+            available = selection.available_ales(experiment.id)
             labels = [entry["label"] for entry in available]
             if named:
                 # Refused rather than skipped: a label that matches nothing is a typo, and a
@@ -73,7 +73,7 @@ class Command(BaseCommand):
                 if unknown:
                     raise CommandError(
                         "experiment %s has no ALE %s (it has: %s)"
-                        % (experiment.ale_id, ", ".join(unknown), ", ".join(labels) or "none"))
+                        % (experiment.id, ", ".join(unknown), ", ".join(labels) or "none"))
                 chosen = [label for label in labels if label in set(named)]
             elif every:
                 chosen = labels
@@ -82,15 +82,15 @@ class Command(BaseCommand):
 
             if not chosen:
                 self.stdout.write("%s (%s): no ALEs, nothing to build"
-                                  % (experiment.ale_id, experiment.name))
+                                  % (experiment.id, experiment.name))
                 continue
 
-            tree = rebuild_phylogeny(experiment.ale_id, include_populations, chosen)
+            tree = rebuild_phylogeny(experiment.id, include_populations, chosen)
             note = ""
             if tree.n_taxa < 3:
                 note = "  (fewer than 3 taxa -- no topology to infer)"
             elif tree.n_sites == 0:
                 note = "  (no mutations, so every sample is identical)"
             self.stdout.write("%s (%s) ALE %s: %d taxa, %d sites, %d steps%s"
-                              % (experiment.ale_id, experiment.name, ",".join(chosen),
+                              % (experiment.id, experiment.name, ",".join(chosen),
                                  tree.n_taxa, tree.n_sites, tree.parsimony_score, note))

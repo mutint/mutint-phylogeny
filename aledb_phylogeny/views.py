@@ -36,7 +36,7 @@ def phylogeny(request):
         return aledb_seq.views.common.no_experiment_selected(
             request, context, logger, "phylogeny")
 
-    experiment_id = experiment.ale_id
+    experiment_id = experiment.id
     available = selection.available_ales(experiment_id)
     # Before either branch, and load-bearing on both. The GET needs it so a tree inferred from
     # mutations that have since moved is gone rather than drawn; the POST needs it *before* the
@@ -142,13 +142,13 @@ def branch(request, nodes):
     except AleExperiment.DoesNotExist:
         return JsonResponse({"error": "no experiment selected"}, status=400)
 
-    util.ensure_current(experiment.ale_id)
-    available = selection.available_ales(experiment.ale_id)
-    ale_ids, include_populations = selection.get_selection(request, experiment.ale_id, available)
+    util.ensure_current(experiment.id)
+    available = selection.available_ales(experiment.id)
+    ale_ids, include_populations = selection.get_selection(request, experiment.id, available)
     # The reader's own selection, so the panel and the drawing cannot answer for two different
     # trees. There is no stale case to refuse here any more: a tree built from mutations that
     # have since moved has been deleted, so this is a 404 and not a 409.
-    tree = util.get_tree(experiment.ale_id, ale_ids, include_populations)
+    tree = util.get_tree(experiment.id, ale_ids, include_populations)
     if tree is None:
         return JsonResponse({"error": "no tree has been built"}, status=404)
 
@@ -168,7 +168,7 @@ def branch(request, nodes):
     seen = set()
     queryset = ObservedMutation.objects.filter(
         mutation_id__in=mutation_ids,
-        mutation__ale_experiment__ale_id=experiment.ale_id,
+        mutation__ale_experiment_id=experiment.id,
     ).select_related("mutation").order_by(
         "mutation__reseq_reference", "mutation__position", "id")
     for observation in queryset:
@@ -202,11 +202,11 @@ def download(request, what):
     # matrix anyway, so they can be had for any selection, and only the Newick needs a tree to
     # have been inferred. Taking these from the session is also what keeps a downloaded
     # alignment matching the tree on the page beside it.
-    available = selection.available_ales(experiment.ale_id)
-    ale_ids, include_populations = selection.get_selection(request, experiment.ale_id, available)
+    available = selection.available_ales(experiment.id)
+    ale_ids, include_populations = selection.get_selection(request, experiment.id, available)
 
     if what == "tree":
-        tree = util.get_tree(experiment.ale_id, ale_ids, include_populations)
+        tree = util.get_tree(experiment.id, ale_ids, include_populations)
         if tree is None:
             return HttpResponse("No tree has been built for this selection.", status=404,
                                 content_type="text/plain")
@@ -214,7 +214,7 @@ def download(request, what):
     else:
         # Rebuilt rather than stored: the alignment is large, derives entirely from rows
         # already in the database, and is wanted rarely.
-        matrix = genotypes.build_matrix(experiment.ale_id, include_populations, ale_ids)
+        matrix = genotypes.build_matrix(experiment.id, include_populations, ale_ids)
         if what == "genotypes":
             body, filename = genotypes.to_phylip(matrix), "phylogeny.genotypes.txt"
         elif what == "fasta":

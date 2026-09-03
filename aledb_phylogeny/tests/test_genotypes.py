@@ -52,13 +52,13 @@ class MatrixTestCase(TestCase):
                                                frequency=frequency)
 
     def _write_reference(self, directory):
-        path = os.path.join(ensure_dir(experiment_reference_dir(self.experiment.ale_id)),
+        path = os.path.join(ensure_dir(experiment_reference_dir(self.experiment.id)),
                             REFERENCE_FASTA)
         with open(path, "w") as handle:
             handle.write(">SYN001 synthetic\n%s\n" % REFERENCE)
 
     def _matrix(self, **kwargs):
-        return genotypes.build_matrix(self.experiment.ale_id, **kwargs)
+        return genotypes.build_matrix(self.experiment.id, **kwargs)
 
     # ---- the encoding table -------------------------------------------
 
@@ -230,17 +230,17 @@ class PhylipTestCase(TestCase):
                                         mutation=mutation, present=True, frequency=1)
 
     def test_header_is_taxon_count_then_site_count(self):
-        matrix = genotypes.build_matrix(self.experiment.ale_id)
+        matrix = genotypes.build_matrix(self.experiment.id)
         first_line = genotypes.to_phylip(matrix).splitlines()[0]
         self.assertEqual("2 1", first_line, "ancestor + one sample, one site")
 
     def test_names_are_padded_to_ten_columns(self):
-        matrix = genotypes.build_matrix(self.experiment.ale_id)
+        matrix = genotypes.build_matrix(self.experiment.id)
         for line in genotypes.to_phylip(matrix).splitlines()[1:]:
             self.assertEqual(10, len(line) - len(line[10:]))
 
     def test_fasta_is_a_header_and_a_sequence_per_taxon(self):
-        matrix = genotypes.build_matrix(self.experiment.ale_id)
+        matrix = genotypes.build_matrix(self.experiment.id)
         lines = genotypes.to_fasta(matrix).splitlines()
         self.assertEqual(2 * len(matrix["taxa"]), len(lines),
                          "no count header, unlike PHYLIP -- just >name then the sequence")
@@ -250,7 +250,7 @@ class PhylipTestCase(TestCase):
     def test_fasta_headers_carry_the_sample_names_not_the_placeholders(self):
         """PHYLIP's ten-character limit is why that format uses S1/S2. FASTA has no limit, so
         the headers match the tree's tip labels and the two files can be read together."""
-        matrix = genotypes.build_matrix(self.experiment.ale_id)
+        matrix = genotypes.build_matrix(self.experiment.id)
         headers = [line[1:] for line in genotypes.to_fasta(matrix).splitlines()
                    if line.startswith(">")]
         self.assertIn("ancestor", headers)
@@ -261,14 +261,14 @@ class PhylipTestCase(TestCase):
                                  "%r must survive a Newick tip label too" % header)
 
     def test_fasta_and_phylip_describe_the_same_alignment(self):
-        matrix = genotypes.build_matrix(self.experiment.ale_id)
+        matrix = genotypes.build_matrix(self.experiment.id)
         fasta = genotypes.to_fasta(matrix).splitlines()
         phylip = genotypes.to_phylip(matrix).splitlines()
         self.assertEqual([line[10:] for line in phylip[1:]],
                          [line for line in fasta if not line.startswith(">")])
 
     def test_mutation_key_has_one_line_per_column(self):
-        matrix = genotypes.build_matrix(self.experiment.ale_id)
+        matrix = genotypes.build_matrix(self.experiment.id)
         lines = genotypes.to_mutation_key(matrix).splitlines()
         self.assertEqual(len(matrix["columns"]), len(lines))
         self.assertTrue(lines[0].endswith("_SNP_3"), lines[0])

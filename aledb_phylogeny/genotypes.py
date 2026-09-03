@@ -176,7 +176,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
                        .values_list("mutation_id", flat=True))
 
     mutations = Mutation.objects.filter(
-        ale_experiment__ale_id=ale_experiment_id, id__in=observed_ids
+        ale_experiment_id=ale_experiment_id, id__in=observed_ids
     # nulls_first, and it matters more here than anywhere else this rule is applied: these
     # are the character matrix's *columns*, so the backend's opinion about where a NULL
     # reseq_reference sorts changes the column order, and with it which of several equally

@@ -65,7 +65,7 @@ class PhylogenyAncestorTestCase(TestCase):
                                                mutation=mutation, present=True, frequency=1)
 
     def matrix(self):
-        return genotypes.build_matrix(self.experiment.ale_id)
+        return genotypes.build_matrix(self.experiment.id)
 
     def designate(self):
         self.experiment.set_ancestor(self.ancestor)
@@ -74,7 +74,7 @@ class PhylogenyAncestorTestCase(TestCase):
 class TestWithoutADesignation(PhylogenyAncestorTestCase):
 
     def test_both_samples_are_tips(self):
-        self.assertEqual(len(genotypes.get_samples(self.experiment.ale_id)), 2)
+        self.assertEqual(len(genotypes.get_samples(self.experiment.id)), 2)
 
     def test_the_ancestral_mutation_is_a_site(self):
         self.assertEqual(len(self.matrix()["columns"]), 2)
@@ -84,7 +84,7 @@ class TestWithADesignation(PhylogenyAncestorTestCase):
 
     def test_the_ancestor_is_not_a_tip(self):
         self.designate()
-        samples = genotypes.get_samples(self.experiment.ale_id)
+        samples = genotypes.get_samples(self.experiment.id)
         self.assertEqual([sample.id for sample in samples], [self.evolved_sample.id])
 
     def test_its_mutation_is_not_a_site(self):
