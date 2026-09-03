@@ -9,8 +9,7 @@ import tempfile
 from django.test import TestCase, override_settings
 
 from aledb_common.store import REFERENCE_FASTA, ensure_dir, experiment_reference_dir
-from aledb_experiment.models import (AleExperiment, AleId, Flask, FreezerBox, Instrument,
-                                     Isolate, Media, TechnicalReplicate)
+from aledb_experiment.models import (AleExperiment, AleId, Flask, Isolate, Media, TechnicalReplicate)
 from aledb_seq.models import (Mutation, ObservedMutation, ResequencingExperiment,
                               UnassignedMissingCoverageEvidence)
 
@@ -26,9 +25,7 @@ class MatrixTestCase(TestCase):
 
     def setUp(self):
         self.media = Media.objects.create()
-        self.instrument = Instrument.objects.create()
-        self.experiment = AleExperiment.objects.create(instrument=self.instrument)
-        self.freezer_box = FreezerBox.objects.create()
+        self.experiment = AleExperiment.objects.create()
         self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id=1)
 
     # ---- helpers -------------------------------------------------------
@@ -37,8 +34,7 @@ class MatrixTestCase(TestCase):
         flask, _ = Flask.objects.get_or_create(ale_id=self.ale, media=self.media,
                                                flask_number=flask_number)
         isolate = Isolate.objects.create(flask=flask, isolate_number=isolate_number,
-                                         is_population=is_population,
-                                         freezer_box=self.freezer_box)
+                                         is_population=is_population)
         tech_rep = TechnicalReplicate.objects.create(isolate=isolate)
         return ResequencingExperiment.objects.create(tech_rep=tech_rep)
 
@@ -220,13 +216,10 @@ class PhylipTestCase(TestCase):
 
     def setUp(self):
         self.media = Media.objects.create()
-        self.instrument = Instrument.objects.create()
-        self.experiment = AleExperiment.objects.create(instrument=self.instrument)
-        self.freezer_box = FreezerBox.objects.create()
+        self.experiment = AleExperiment.objects.create()
         self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id=1)
         flask = Flask.objects.create(ale_id=self.ale, media=self.media, flask_number=1)
-        isolate = Isolate.objects.create(flask=flask, isolate_number=1, is_population=False,
-                                         freezer_box=self.freezer_box)
+        isolate = Isolate.objects.create(flask=flask, isolate_number=1, is_population=False)
         tech_rep = TechnicalReplicate.objects.create(isolate=isolate)
         self.sample = ResequencingExperiment.objects.create(tech_rep=tech_rep)
         mutation = Mutation.objects.create(

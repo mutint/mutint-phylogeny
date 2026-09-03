@@ -18,8 +18,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from aledb_common.rebuild_registry import is_stale, request_rebuild, run_rebuilds
-from aledb_experiment.models import (AleExperiment, AleId, Flask, FreezerBox,
-                                     Isolate, Media, TechnicalReplicate)
+from aledb_experiment.models import (AleExperiment, AleId, Flask, Isolate, Media, TechnicalReplicate)
 from aledb_seq.models import Mutation, ObservedMutation, ResequencingExperiment
 
 from aledb_phylogeny import selection, util
@@ -40,7 +39,6 @@ class TreeCacheTestCase(TestCase):
         self.experiment = AleExperiment.objects.get(pk=created["experiment_id"])
 
         self.media = Media.objects.create()
-        self.freezer_box = FreezerBox.objects.create()
         self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id="1")
         self.other_ale = AleId.objects.create(ale_experiment=self.experiment, ale_id="2")
 
@@ -63,8 +61,7 @@ class TreeCacheTestCase(TestCase):
     def _sample(self, ale, flask_number):
         flask, _ = Flask.objects.get_or_create(ale_id=ale, media=self.media,
                                                flask_number=flask_number)
-        isolate = Isolate.objects.create(flask=flask, isolate_number=1, is_population=False,
-                                         freezer_box=self.freezer_box)
+        isolate = Isolate.objects.create(flask=flask, isolate_number=1, is_population=False)
         tech_rep = TechnicalReplicate.objects.create(isolate=isolate)
         return ResequencingExperiment.objects.create(tech_rep=tech_rep)
 

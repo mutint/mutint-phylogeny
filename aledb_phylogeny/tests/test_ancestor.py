@@ -22,8 +22,7 @@ Run with ``./mutint test aledb_phylogeny``.
 
 from django.test import TestCase
 
-from aledb_experiment.models import (AleExperiment, AleId, Flask, FreezerBox, Instrument,
-                                     Isolate, Media, TechnicalReplicate)
+from aledb_experiment.models import (AleExperiment, AleId, Flask, Isolate, Media, TechnicalReplicate)
 from aledb_seq.models import Mutation, ObservedMutation, ResequencingExperiment
 
 from aledb_phylogeny import genotypes
@@ -34,9 +33,7 @@ class PhylogenyAncestorTestCase(TestCase):
 
     def setUp(self):
         self.media = Media.objects.create()
-        self.freezer_box = FreezerBox.objects.create()
-        self.experiment = AleExperiment.objects.create(
-            instrument=Instrument.objects.create())
+        self.experiment = AleExperiment.objects.create()
         self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id="1")
 
         self.ancestor = self.make_sample(flask_number=1)
@@ -53,8 +50,7 @@ class PhylogenyAncestorTestCase(TestCase):
         flask, _ = Flask.objects.get_or_create(ale_id=self.ale, media=self.media,
                                                flask_number=flask_number)
         isolate = Isolate.objects.create(flask=flask, isolate_number="1",
-                                         is_population=False,
-                                         freezer_box=self.freezer_box)
+                                         is_population=False)
         tech_rep = TechnicalReplicate.objects.create(isolate=isolate)
         return ResequencingExperiment.objects.create(tech_rep=tech_rep)
 
