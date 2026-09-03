@@ -41,6 +41,7 @@ from aledb_seq.models import (Mutation, ResequencingExperiment,
                               UnassignedMissingCoverageEvidence)
 
 from aledb_phylogeny import parsimony
+from aledb_experiment import paths
 
 logger = logging.getLogger(__name__)
 
@@ -134,12 +135,12 @@ def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
     read as a different tree.
     """
     queryset = ResequencingExperiment.objects.select_related(
-        "tech_rep__isolate__flask__ale_id"
+        paths.to_ale()
     ).filter(
-        tech_rep__isolate__flask__ale_id__ale_experiment__ale_id=ale_experiment_id
+        **{paths.to_experiment_id(): ale_experiment_id}
     ).order_by(*sample_order())
     if ale_ids is not None:
-        queryset = queryset.filter(tech_rep__isolate__flask__ale_id__ale_id__in=ale_ids)
+        queryset = queryset.filter(**{paths.to_ale_label() + "__in": ale_ids})
     if not include_populations:
         queryset = queryset.exclude(tech_rep__isolate__is_population=True)
 
