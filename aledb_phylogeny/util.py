@@ -212,9 +212,14 @@ def get_tree(ale_experiment_id, ale_ids, include_populations):
 
 def branch_mutation_queryset(tree, node):
     """The Mutation rows on the branch leading to ``node``."""
+    from django.db.models import F
+
     from aledb_seq.models import Mutation
 
     ids = (tree.branch_mutations or {}).get(node, [])
     if not ids:
         return Mutation.objects.none()
-    return Mutation.objects.filter(id__in=ids).order_by("reseq_reference", "position")
+    # nulls_first: reseq_reference is nullable, and SQLite sorts NULLs first while
+    # PostgreSQL sorts them last. Stated rather than inherited.
+    return Mutation.objects.filter(id__in=ids).order_by(
+        F("reseq_reference").asc(nulls_first=True), "position")

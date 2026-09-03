@@ -30,6 +30,8 @@ mutually exclusive and may place them on different branches. breseq behaves the 
 import logging
 import os
 
+from django.db.models import F
+
 from aledb_common.store import REFERENCE_FASTA, experiment_reference_path
 from aledb_import.reference import parse_fasta
 from aledb_experiment.ancestor import exclude_ancestor_samples
@@ -174,7 +176,11 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
 
     mutations = Mutation.objects.filter(
         ale_experiment__ale_id=ale_experiment_id, id__in=observed_ids
-    ).order_by("reseq_reference", "position", "id")
+    # nulls_first, and it matters more here than anywhere else this rule is applied: these
+    # are the character matrix's *columns*, so the backend's opinion about where a NULL
+    # reseq_reference sorts changes the column order, and with it which of several equally
+    # parsimonious trees is inferred. A different tree, with no error.
+    ).order_by(F("reseq_reference").asc(nulls_first=True), "position", "id")
 
     # Group by breseq's identity so annotation drift cannot split one event into two columns.
     grouped = {}
