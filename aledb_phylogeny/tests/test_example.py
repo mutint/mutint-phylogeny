@@ -16,6 +16,7 @@ from aledb_experiment.models import AleExperiment
 
 from aledb_phylogeny import selection, util
 from aledb_phylogeny.models import PhylogeneticTree
+from aledb_experiment import paths
 
 DATASET = "aledb-phylogeny-example"
 
@@ -297,7 +298,7 @@ class ExamplePageTestCase(TestCase):
         from aledb_experiment.models import Isolate
 
         isolate = Isolate.objects.filter(
-            flask__ale_id__ale_experiment=self.experiment).order_by("id").first()
+            **{paths.to_experiment(root="isolate"): self.experiment}).order_by("id").first()
         isolate.description = "Ara-1_500gen_762B"
         isolate.save()
 

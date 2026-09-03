@@ -142,7 +142,7 @@ def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
     if ale_ids is not None:
         queryset = queryset.filter(**{paths.to_ale_label() + "__in": ale_ids})
     if not include_populations:
-        queryset = queryset.exclude(tech_rep__isolate__is_population=True)
+        queryset = queryset.exclude(**{paths.to_isolate(field="is_population"): True})
 
     # The designated ancestor is never a tip. Beyond the general rule that it is excluded from
     # every analysis, leaving it in would be actively wrong *here*: its own mutations are

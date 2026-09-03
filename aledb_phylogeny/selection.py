@@ -35,6 +35,7 @@ from django.db.models import Count
 
 from aledb_experiment.models import AleId
 from aledb_experiment.ordering import natural
+from aledb_experiment import paths
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +82,7 @@ def available_ales(ale_experiment_id):
     rows = AleId.objects.filter(
         ale_experiment_id=ale_experiment_id
     ).annotate(
-        samples=Count("flask__isolate__technicalreplicate__resequencingexperiment",
-                      distinct=True)
+        samples=Count(paths.down_chain("ale"), distinct=True)
     ).order_by(natural("ale_id"))
     return [{"label": row.ale_id, "samples": row.samples} for row in rows]
 
