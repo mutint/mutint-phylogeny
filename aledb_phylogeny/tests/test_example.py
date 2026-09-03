@@ -234,9 +234,20 @@ class ExamplePageTestCase(TestCase):
         self.assertEqual(0, PhylogeneticTree.objects.count())
 
     def test_branch_endpoint_lists_the_mutations_on_a_branch(self):
+        from aledb_seq.models import Mutation
+
         tree = self._build_all()
-        node = next(name for name, ids in tree.branch_mutations.items()
-                    if name.startswith("n") and ids)
+        # Sorted, and the expected gene read back from the node that gets picked rather than
+        # written in. `branch_mutations` is a JSONField, which is jsonb on PostgreSQL and does
+        # not preserve key order, so "the first node with mutations" is not the same node on
+        # every backend. The product only ever looks a node up by name, so this was a property
+        # of the test rather than of the tree.
+        node, ids = sorted(((name, ids) for name, ids in tree.branch_mutations.items()
+                            if name.startswith("n") and ids))[0]
+        expected_genes = [gene for gene in
+                          Mutation.objects.filter(id__in=ids).values_list("gene", flat=True)
+                          if gene]
+
         response = self.client.get("/phylogeny/branch/%s" % node,
                                    {"ale_experiment_id": self.experiment.ale_id})
         self.assertEqual(200, response.status_code)
@@ -248,7 +259,10 @@ class ExamplePageTestCase(TestCase):
         # rather than on a JSON list, which is what this endpoint used to return.
         self.assertIn("breseq-table", payload["html"])
         self.assertIn("SNP", payload["html"])
-        self.assertIn("thrA", payload["html"], "breseq's Gene column should be populated")
+        self.assertTrue(expected_genes, "the branch's mutations should carry a gene name")
+        self.assertTrue(
+            any(gene.split(",")[0].strip() in payload["html"] for gene in expected_genes),
+            "breseq's Gene column should be populated: expected one of %s" % expected_genes)
 
     def test_branch_table_omits_the_frequency_column(self):
         """A branch spans several samples, so there is no one frequency to report -- a Freq
