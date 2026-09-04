@@ -39,7 +39,7 @@ class MatrixTestCase(TestCase):
             experiment=self.experiment, mutation_type=mutation_type,
             start_position=position, sequence_change=new_seq, gene=gene,
             feature_length=feature_length, seq_id="SYN001",
-            extended_fields=Mutation.genome_diff_container({"new_seq": new_seq} if mutation_type == "SNP" else {}))
+            supplemental_data=Mutation.genome_diff_container({"new_seq": new_seq} if mutation_type == "SNP" else {}))
 
     def _observe(self, sample, mutation, frequency=1):
         return MutationCall.objects.create(sample=sample,
@@ -217,7 +217,7 @@ class PhylipTestCase(TestCase):
         mutation = Mutation.objects.create(
             experiment=self.experiment, mutation_type="SNP", start_position=3,
             sequence_change="T", gene="geneA", seq_id="SYN001",
-            extended_fields=Mutation.genome_diff_container({"new_seq": "T"}))
+            supplemental_data=Mutation.genome_diff_container({"new_seq": "T"}))
         MutationCall.objects.create(sample=self.sample,
                                         mutation=mutation, present=True, frequency=1)
 

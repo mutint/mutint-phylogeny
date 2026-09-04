@@ -53,7 +53,7 @@ class PhylogenyAncestorTestCase(TestCase):
         return Mutation.objects.create(
             experiment=self.experiment, mutation_type="SNP", start_position=position,
             sequence_change=new_seq, gene="geneA", seq_id="SYN001",
-            extended_fields=Mutation.genome_diff_container({"new_seq": new_seq}))
+            supplemental_data=Mutation.genome_diff_container({"new_seq": new_seq}))
 
     def observe(self, sample, mutation):
         return MutationCall.objects.create(sample=sample,
