@@ -170,7 +170,7 @@ def branch(request, nodes):
         mutation_id__in=mutation_ids,
         mutation__experiment_id=experiment.id,
     ).select_related("mutation").order_by(
-        "mutation__seq_id", "mutation__position", "id")
+        "mutation__seq_id", "mutation__start_position", "id")
     for call in queryset:
         if call.mutation_id in seen:
             continue

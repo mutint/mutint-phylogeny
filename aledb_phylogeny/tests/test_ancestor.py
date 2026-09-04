@@ -51,7 +51,7 @@ class PhylogenyAncestorTestCase(TestCase):
 
     def make_mutation(self, position, new_seq):
         return Mutation.objects.create(
-            experiment=self.experiment, mutation_type="SNP", position=position,
+            experiment=self.experiment, mutation_type="SNP", start_position=position,
             sequence_change=new_seq, gene="geneA", seq_id="SYN001",
             gd_data={"new_seq": new_seq})
 
@@ -92,7 +92,7 @@ class TestWithADesignation(PhylogenyAncestorTestCase):
         """An over-broad exclusion would empty the matrix instead."""
         self.designate()
         self.assertEqual([column["position"] for column in self.matrix()["columns"]],
-                         [self.evolved.position])
+                         [self.evolved.start_position])
 
     def test_the_synthetic_root_is_still_there(self):
         """It stands for the reference, not for the designated sample, and rooting needs it."""

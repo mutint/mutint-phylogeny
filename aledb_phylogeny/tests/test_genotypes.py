@@ -37,7 +37,7 @@ class MatrixTestCase(TestCase):
                   feature_length=None):
         return Mutation.objects.create(
             experiment=self.experiment, mutation_type=mutation_type,
-            position=position, sequence_change=new_seq, gene=gene,
+            start_position=position, sequence_change=new_seq, gene=gene,
             feature_length=feature_length, seq_id="SYN001",
             gd_data={"new_seq": new_seq} if mutation_type == "SNP" else {})
 
@@ -215,7 +215,7 @@ class PhylipTestCase(TestCase):
         self.sample = Sample.objects.create(
             population=self.ale, time_point=1, name=1, is_clonal=True)
         mutation = Mutation.objects.create(
-            experiment=self.experiment, mutation_type="SNP", position=3,
+            experiment=self.experiment, mutation_type="SNP", start_position=3,
             sequence_change="T", gene="geneA", seq_id="SYN001",
             gd_data={"new_seq": "T"})
         MutationCall.objects.create(sample=self.sample,
