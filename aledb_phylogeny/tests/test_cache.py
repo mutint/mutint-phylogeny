@@ -19,7 +19,7 @@ from django.test import TestCase
 
 from aledb_common.rebuild_registry import is_stale, request_rebuild, run_rebuilds
 from aledb_experiment.models import Experiment, Population, TimePoint, Media
-from aledb_seq.models import Mutation, ObservedMutation, Sample
+from aledb_seq.models import Mutation, MutationCall, Sample
 
 from aledb_phylogeny import selection, util
 from aledb_phylogeny.models import PhylogeneticTree
@@ -71,7 +71,7 @@ class TreeCacheTestCase(TestCase):
             gd_data={"new_seq": "T"})
 
     def _observe(self, sample, mutation):
-        return ObservedMutation.objects.create(sample=sample,
+        return MutationCall.objects.create(sample=sample,
                                                mutation=mutation, present=True, frequency=1)
 
     def _get(self):

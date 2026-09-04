@@ -8,7 +8,7 @@ Rows are samples, columns are unique mutational events:
 condition                                    tree state  PHYLIP (SNP)    PHYLIP (other)
 ===========================================  ==========  ==============  =================
 frequency == 1                               derived     ``new_seq``     ``T``
-no observation, or frequency == 0            ancestral   reference base  ``A``
+no call, or frequency == 0            ancestral   reference base  ``A``
 0 < frequency < 1                            ambiguous   ``N``           ``N``
 position inside an MC region for the sample  ambiguous   ``N``           ``N``
 ===========================================  ==========  ==============  =================
@@ -37,7 +37,7 @@ from aledb_common.store import REFERENCE_FASTA, experiment_reference_path
 from aledb_import.reference import parse_fasta
 from aledb_experiment.ancestor import exclude_ancestor_samples
 from aledb_experiment.ordering import sample_order
-from aledb_seq.util import observations_for_samples
+from aledb_seq.util import calls_for_samples
 from aledb_seq.models import (Mutation, Sample,
                               UncalledRegion)
 
@@ -171,11 +171,11 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
     # count while contributing nothing. This is what makes the populations toggle -- and the
     # ALE menu, which drops samples the same way -- change the alignment rather than just
     # blank a row.
-    observed_ids = set(observations_for_samples(sample_ids, experiment_id)
+    call_ids = set(calls_for_samples(sample_ids, experiment_id)
                        .values_list("mutation_id", flat=True))
 
     mutations = Mutation.objects.filter(
-        experiment_id=experiment_id, id__in=observed_ids
+        experiment_id=experiment_id, id__in=call_ids
     # nulls_first, and it matters more here than anywhere else this rule is applied: these
     # are the character matrix's *columns*, so the backend's opinion about where a NULL
     # reseq_reference sorts changes the column order, and with it which of several equally
@@ -217,16 +217,16 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
 
     nsites = len(columns)
     frequencies = {}
-    for observed in observations_for_samples(sample_ids, experiment_id).only(
+    for call in calls_for_samples(sample_ids, experiment_id).only(
             "sample_id", "mutation_id", "frequency"):
-        index = mutation_to_column.get(observed.mutation_id)
+        index = mutation_to_column.get(call.mutation_id)
         if index is None:
             continue
-        current = frequencies.get((observed.sample_id, index))
-        value = observed.frequency
-        # Several Mutation rows can now share a column; keep the strongest observation.
+        current = frequencies.get((call.sample_id, index))
+        value = call.frequency
+        # Several Mutation rows can now share a column; keep the strongest call.
         if current is None or (value is not None and value > current):
-            frequencies[(observed.sample_id, index)] = value
+            frequencies[(call.sample_id, index)] = value
 
     regions = _missing_coverage(sample_ids)
     reference = _reference_sequences(experiment_id)

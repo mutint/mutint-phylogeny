@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 
 from aledb_common.store import REFERENCE_FASTA, ensure_dir, experiment_reference_dir
 from aledb_experiment.models import Experiment, Population, TimePoint, Media
-from aledb_seq.models import (Mutation, ObservedMutation, Sample,
+from aledb_seq.models import (Mutation, MutationCall, Sample,
                               UncalledRegion)
 
 from aledb_phylogeny import genotypes, parsimony
@@ -45,7 +45,7 @@ class MatrixTestCase(TestCase):
             gd_data={"new_seq": new_seq} if mutation_type == "SNP" else {})
 
     def _observe(self, sample, mutation, frequency=1):
-        return ObservedMutation.objects.create(sample=sample,
+        return MutationCall.objects.create(sample=sample,
                                                mutation=mutation, present=True,
                                                frequency=frequency)
 
@@ -223,7 +223,7 @@ class PhylipTestCase(TestCase):
             experiment=self.experiment, mutation_type="SNP", position=3,
             sequence_change="T", gene="geneA", reseq_reference="SYN001",
             gd_data={"new_seq": "T"})
-        ObservedMutation.objects.create(sample=self.sample,
+        MutationCall.objects.create(sample=self.sample,
                                         mutation=mutation, present=True, frequency=1)
 
     def test_header_is_taxon_count_then_site_count(self):

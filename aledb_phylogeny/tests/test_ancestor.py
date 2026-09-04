@@ -23,7 +23,7 @@ Run with ``./mutint test aledb_phylogeny``.
 from django.test import TestCase
 
 from aledb_experiment.models import Experiment, Population, TimePoint, Media
-from aledb_seq.models import Mutation, ObservedMutation, Sample
+from aledb_seq.models import Mutation, MutationCall, Sample
 
 from aledb_phylogeny import genotypes
 
@@ -59,7 +59,7 @@ class PhylogenyAncestorTestCase(TestCase):
             gd_data={"new_seq": new_seq})
 
     def observe(self, sample, mutation):
-        return ObservedMutation.objects.create(sample=sample,
+        return MutationCall.objects.create(sample=sample,
                                                mutation=mutation, present=True, frequency=1)
 
     def matrix(self):

@@ -10,7 +10,7 @@ from aledb_common.logger import join_extras, user_extra
 from aledb_common.util import get_user_context
 from aledb_experiment.models import Experiment
 from aledb_seq.breseq_report import build_rows
-from aledb_seq.models import ObservedMutation
+from aledb_seq.models import MutationCall
 
 from aledb_phylogeny import genotypes, selection, util
 
@@ -161,24 +161,24 @@ def branch(request, nodes):
                 seen_ids.add(mutation_id)
                 mutation_ids.append(mutation_id)
 
-    # build_rows takes ObservedMutations, and a mutation on a branch has one per sample below
+    # build_rows takes MutationCalls, and a mutation on a branch has one per sample below
     # it. Take a single representative each: every column the table shows is a property of the
-    # mutation, not of the observation.
-    observed = []
+    # mutation, not of the call.
+    calls = []
     seen = set()
-    queryset = ObservedMutation.objects.filter(
+    queryset = MutationCall.objects.filter(
         mutation_id__in=mutation_ids,
         mutation__experiment_id=experiment.id,
     ).select_related("mutation").order_by(
         "mutation__reseq_reference", "mutation__position", "id")
-    for observation in queryset:
-        if observation.mutation_id in seen:
+    for call in queryset:
+        if call.mutation_id in seen:
             continue
-        seen.add(observation.mutation_id)
-        observed.append(observation)
+        seen.add(call.mutation_id)
+        calls.append(call)
 
     html = loader.render_to_string("breseq_table/_mutation_table.html", {
-        "rows": build_rows(observed),
+        "rows": build_rows(calls),
         # A branch spans several samples, so there is no one frequency to report -- showing
         # a Freq column here would mean "in whichever sample happened to be picked first".
         "is_mixed": False,
@@ -187,7 +187,7 @@ def branch(request, nodes):
     }, request=request)
 
     return JsonResponse({"nodes": names, "labels": labels,
-                         "count": len(observed), "html": html})
+                         "count": len(calls), "html": html})
 
 
 def download(request, what):
