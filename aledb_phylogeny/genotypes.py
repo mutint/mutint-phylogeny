@@ -39,7 +39,7 @@ from aledb_experiment.ancestor import exclude_ancestor_samples
 from aledb_experiment.ordering import sample_order
 from aledb_seq.util import observations_for_samples
 from aledb_seq.models import (Mutation, Sample,
-                              UnassignedMissingCoverageEvidence)
+                              UncalledRegions)
 
 from aledb_phylogeny import parsimony
 from aledb_experiment import paths
@@ -98,19 +98,17 @@ def _reference_sequences(experiment_id):
 def _missing_coverage(sample_ids):
     """``{sample_id: [(seq_id, start, end), ...]}``.
 
-    ``start``/``end`` are ``CharField``s on the model, so they are cast here -- compared as
-    strings, "1000" sorts before "9", and the ranges would be silently wrong.
+    The cast that stood here is gone with the columns that needed it: `start` and `end` were
+    `CharField`s, so every reader had to `int()` them before comparing, and one that forgot
+    compared as text -- where "1000" sorts before "9" and the region silently covers the
+    wrong positions. They are `IntegerField`s, so the comparison in `_is_uncovered` is the
+    one the database would make.
     """
     regions = {}
-    rows = UnassignedMissingCoverageEvidence.objects.filter(
-        sample_id__in=sample_ids)
-    for row in rows:
-        try:
-            start, end = int(row.start), int(row.end)
-        except (TypeError, ValueError):
-            continue
-        regions.setdefault(row.sample_id, []).append(
-            (row.seq_id, start, end))
+    rows = UncalledRegions.objects.filter(sample_id__in=sample_ids).values_list(
+        "sample_id", "seq_id", "start", "end")
+    for sample_id, seq_id, start, end in rows:
+        regions.setdefault(sample_id, []).append((seq_id, start, end))
     return regions
 
 
