@@ -306,6 +306,16 @@ def _encode(column, frequency, regions, reference):
         return parsimony.AMBIGUOUS, "N"
     if frequency is None:
         return parsimony.ANCESTRAL, _ancestral_char(column, reference)
+    # **The thresholds are exact on purpose, and this is worth stating because the answer
+    # moved.** `MutationCall.frequency` was `DecimalField(max_digits=5, decimal_places=4)`,
+    # so a breseq value of 0.99997 was rounded up to 1.0000 by the column and arrived here as
+    # *derived*. It is a float now and arrives as 0.99997, which is ambiguous.
+    #
+    # That is the reading to keep: a call that is not 1 is not fixed, and the old behaviour
+    # was an accident of a column width rather than a decision about what this page means by
+    # fixed. Trees over polymorphism-mode data can therefore differ from what they were.
+    # Do not add a tolerance here to make them match again -- decide it deliberately, and say
+    # so, if the plugin ever wants one.
     value = float(frequency)
     if value >= 1.0:
         return parsimony.DERIVED, _derived_char(column, reference)
