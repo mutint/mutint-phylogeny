@@ -9,8 +9,8 @@ import tempfile
 from django.test import TestCase, override_settings
 
 from aledb_common.store import REFERENCE_FASTA, ensure_dir, experiment_reference_dir
-from aledb_experiment.models import AleExperiment, AleId, Flask, Media
-from aledb_seq.models import (Mutation, ObservedMutation, ResequencingExperiment,
+from aledb_experiment.models import Experiment, Population, TimePoint, Media
+from aledb_seq.models import (Mutation, ObservedMutation, Sample,
                               UnassignedMissingCoverageEvidence)
 
 from aledb_phylogeny import genotypes, parsimony
@@ -25,27 +25,27 @@ class MatrixTestCase(TestCase):
 
     def setUp(self):
         self.media = Media.objects.create()
-        self.experiment = AleExperiment.objects.create()
-        self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id=1)
+        self.experiment = Experiment.objects.create()
+        self.ale = Population.objects.create(experiment=self.experiment, name=1)
 
     # ---- helpers -------------------------------------------------------
 
     def _sample(self, flask_number, isolate_number=1, is_population=False):
-        flask, _ = Flask.objects.get_or_create(ale_id=self.ale, media=self.media,
-                                               flask_number=flask_number)
-        return ResequencingExperiment.objects.create(
-            flask=flask, isolate_number=isolate_number, is_population=is_population)
+        flask, _ = TimePoint.objects.get_or_create(population=self.ale, media=self.media,
+                                               value=flask_number)
+        return Sample.objects.create(
+            time_point=flask, name=isolate_number, is_population=is_population)
 
     def _mutation(self, position, new_seq="T", mutation_type="SNP", gene="geneA",
                   feature_length=None):
         return Mutation.objects.create(
-            ale_experiment=self.experiment, mutation_type=mutation_type,
+            experiment=self.experiment, mutation_type=mutation_type,
             position=position, sequence_change=new_seq, gene=gene,
             feature_length=feature_length, reseq_reference="SYN001",
             gd_data={"new_seq": new_seq} if mutation_type == "SNP" else {})
 
     def _observe(self, sample, mutation, frequency=1):
-        return ObservedMutation.objects.create(sequencing_experiment=sample,
+        return ObservedMutation.objects.create(sample=sample,
                                                mutation=mutation, present=True,
                                                frequency=frequency)
 
@@ -103,7 +103,7 @@ class MatrixTestCase(TestCase):
         uncovered = self._sample(2)
         self._observe(carrier, self._mutation(3))
         UnassignedMissingCoverageEvidence.objects.create(
-            seq_id="SYN001", start="1", end="10", sequencing_experiment=uncovered)
+            seq_id="SYN001", start="1", end="10", sample=uncovered)
         matrix = self._matrix()
         self.assertEqual([N], matrix["states"]["S2"],
                          "a position with no coverage cannot be called either way")
@@ -115,7 +115,7 @@ class MatrixTestCase(TestCase):
         covered = self._sample(2)
         self._observe(carrier, self._mutation(9))
         UnassignedMissingCoverageEvidence.objects.create(
-            seq_id="SYN001", start="1", end="8", sequencing_experiment=covered)
+            seq_id="SYN001", start="1", end="8", sample=covered)
         matrix = self._matrix()
         self.assertEqual([A], matrix["states"]["S2"])
 
@@ -214,16 +214,16 @@ class PhylipTestCase(TestCase):
 
     def setUp(self):
         self.media = Media.objects.create()
-        self.experiment = AleExperiment.objects.create()
-        self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id=1)
-        flask = Flask.objects.create(ale_id=self.ale, media=self.media, flask_number=1)
-        self.sample = ResequencingExperiment.objects.create(
-            flask=flask, isolate_number=1, is_population=False)
+        self.experiment = Experiment.objects.create()
+        self.ale = Population.objects.create(experiment=self.experiment, name=1)
+        flask = TimePoint.objects.create(population=self.ale, media=self.media, value=1)
+        self.sample = Sample.objects.create(
+            time_point=flask, name=1, is_population=False)
         mutation = Mutation.objects.create(
-            ale_experiment=self.experiment, mutation_type="SNP", position=3,
+            experiment=self.experiment, mutation_type="SNP", position=3,
             sequence_change="T", gene="geneA", reseq_reference="SYN001",
             gd_data={"new_seq": "T"})
-        ObservedMutation.objects.create(sequencing_experiment=self.sample,
+        ObservedMutation.objects.create(sample=self.sample,
                                         mutation=mutation, present=True, frequency=1)
 
     def test_header_is_taxon_count_then_site_count(self):

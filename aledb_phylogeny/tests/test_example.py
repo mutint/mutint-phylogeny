@@ -12,7 +12,7 @@ from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import TestCase
 
-from aledb_experiment.models import AleExperiment
+from aledb_experiment.models import Experiment
 
 from aledb_phylogeny import selection, util
 from aledb_phylogeny.models import PhylogeneticTree
@@ -33,7 +33,7 @@ class ExampleDatasetTestCase(TestCase):
         User.objects.create(username="admin", email="a@e.com", is_active=True,
                             is_superuser=True)
         call_command("load_example", DATASET, stdout=StringIO(), stderr=StringIO())
-        cls.experiment = AleExperiment.objects.get(name=DATASET)
+        cls.experiment = Experiment.objects.get(name=DATASET)
 
     def test_the_dataset_loads_seven_samples(self):
         tree = util.rebuild_phylogeny(self.experiment.id)
@@ -180,7 +180,7 @@ class ExampleDatasetTestCase(TestCase):
         util.rebuild_phylogeny(self.experiment.id)
         util.rebuild_phylogeny(self.experiment.id)
         self.assertEqual(1, PhylogeneticTree.objects.filter(
-            ale_experiment=self.experiment).count())
+            experiment=self.experiment).count())
 
 
 class ExamplePageTestCase(TestCase):
@@ -190,7 +190,7 @@ class ExamplePageTestCase(TestCase):
         cls.owner = User.objects.create(username="admin", email="a@e.com", is_active=True,
                                         is_superuser=True)
         call_command("load_example", DATASET, stdout=StringIO(), stderr=StringIO())
-        cls.experiment = AleExperiment.objects.get(name=DATASET)
+        cls.experiment = Experiment.objects.get(name=DATASET)
 
     def setUp(self):
         self.client.force_login(self.owner)
@@ -298,9 +298,9 @@ class ExamplePageTestCase(TestCase):
         internal ones (n1, n2, ...) kept working -- and a 404 returns HTML, so the page
         reported the generic "Could not load this branch" rather than anything diagnostic.
         """
-        from aledb_seq.models import ResequencingExperiment
+        from aledb_seq.models import Sample
 
-        isolate = ResequencingExperiment.objects.filter(
+        isolate = Sample.objects.filter(
             **{paths.to_experiment(): self.experiment}).order_by("id").first()
         isolate.description = "Ara-1_500gen_762B"
         isolate.save()
@@ -357,7 +357,7 @@ class RebuildCommandTestCase(TestCase):
         User.objects.create(username="admin", email="a@e.com", is_active=True,
                             is_superuser=True)
         call_command("load_example", DATASET, stdout=StringIO(), stderr=StringIO())
-        cls.experiment = AleExperiment.objects.get(name=DATASET)
+        cls.experiment = Experiment.objects.get(name=DATASET)
 
     def test_command_defaults_to_the_same_one_ale_the_page_opens_on(self):
         """Both go through `selection.default_ale_ids`, so "the tree for this experiment"

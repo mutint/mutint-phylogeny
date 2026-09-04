@@ -120,16 +120,16 @@ def rebuild_phylogeny(ale_experiment_id, include_populations=True, ale_ids=None)
     # already counts as stale.
     ensure_current(ale_experiment_id)
 
-    experiment = aledb_experiment.models.AleExperiment.objects.get(pk=ale_experiment_id)
+    experiment = aledb_experiment.models.Experiment.objects.get(pk=ale_experiment_id)
     if ale_ids is None:
         ale_ids = [entry["label"] for entry in selection.available_ales(ale_experiment_id)]
 
     built = build_tree(ale_experiment_id, include_populations, ale_ids)
     key = selection.selection_key(ale_ids, include_populations)
 
-    PhylogeneticTree.objects.filter(ale_experiment=experiment, selection_key=key).delete()
+    PhylogeneticTree.objects.filter(experiment=experiment, selection_key=key).delete()
     tree = PhylogeneticTree.objects.create(
-        ale_experiment=experiment,
+        experiment=experiment,
         ale_ids=list(ale_ids),
         include_populations=include_populations,
         selection_key=key,
@@ -146,9 +146,9 @@ def rebuild_phylogeny(ale_experiment_id, include_populations=True, ale_ids=None)
 
 def _evict(experiment):
     """Keep only the newest `MAX_TREES_PER_EXPERIMENT` rows for this experiment."""
-    keep = PhylogeneticTree.objects.filter(ale_experiment=experiment).order_by(
+    keep = PhylogeneticTree.objects.filter(experiment=experiment).order_by(
         "-built", "-id").values_list("id", flat=True)[:MAX_TREES_PER_EXPERIMENT]
-    PhylogeneticTree.objects.filter(ale_experiment=experiment).exclude(
+    PhylogeneticTree.objects.filter(experiment=experiment).exclude(
         id__in=list(keep)).delete()
 
 
@@ -178,7 +178,7 @@ def discard_cached_trees(ale_experiment_id):
     `auto=False` was that inferring a tree costs seconds and nobody had asked for one. A DELETE
     costs nothing, so it can run wherever anything else does.
     """
-    PhylogeneticTree.objects.filter(ale_experiment_id=ale_experiment_id).delete()
+    PhylogeneticTree.objects.filter(experiment_id=ale_experiment_id).delete()
 
 
 def ensure_current(ale_experiment_id):
@@ -206,7 +206,7 @@ def get_tree(ale_experiment_id, ale_ids, include_populations):
     hangs for no reason the reader can see.
     """
     return PhylogeneticTree.objects.filter(
-        ale_experiment_id=ale_experiment_id,
+        experiment_id=ale_experiment_id,
         selection_key=selection.selection_key(ale_ids, include_populations)).first()
 
 

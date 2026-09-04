@@ -1,6 +1,6 @@
 """Which ALEs a reader has asked for, and the identity that gives the tree they get.
 
-**The selection belongs to the reader, not to the experiment.** An `AleId` is one parallel
+**The selection belongs to the reader, not to the experiment.** An `Population` is one parallel
 evolution lineage, and a tree drawn across independent lineages is mostly a star -- the nesting
 worth reading is within a lineage, across its flasks. So the page opens on one ALE and the
 reader adds others deliberately, and that choice lives in their session exactly as
@@ -33,7 +33,7 @@ import logging
 
 from django.db.models import Count
 
-from aledb_experiment.models import AleId
+from aledb_experiment.models import Population
 from aledb_experiment.ordering import natural
 from aledb_experiment import paths
 
@@ -69,22 +69,22 @@ def selection_key(ale_ids, include_populations):
 def available_ales(ale_experiment_id):
     """`[{"label": ..., "samples": n}, ...]` for the menu, in the order a person would read.
 
-    Ordered by `aledb_experiment.ordering.natural`, not by the column: `AleId.ale_id` is text,
+    Ordered by `aledb_experiment.ordering.natural`, not by the column: `Population.name` is text,
     so the database puts `10` before `2`. That helper is what every sample listing already
     orders by, and reusing it is what makes "the first ALE" here mean the same first ALE the
     Mutations page's picker shows.
 
-    The starting-strain sentinel (`ale_id == "0"`) is **not** special-cased, which several
+    The starting-strain sentinel (`name == "0"`) is **not** special-cased, which several
     other listings do. A founder clone is a sample like any other on a tree, and no experiment
     in this installation files one that way; a rule with no case to apply is a rule to explain
     and get wrong later.
     """
-    rows = AleId.objects.filter(
-        ale_experiment_id=ale_experiment_id
+    rows = Population.objects.filter(
+        experiment_id=ale_experiment_id
     ).annotate(
-        samples=Count(paths.down_chain("ale"), distinct=True)
-    ).order_by(natural("ale_id"))
-    return [{"label": row.ale_id, "samples": row.samples} for row in rows]
+        samples=Count(paths.down_chain("population"), distinct=True)
+    ).order_by(natural("name"))
+    return [{"label": row.name, "samples": row.samples} for row in rows]
 
 
 def default_ale_ids(available):

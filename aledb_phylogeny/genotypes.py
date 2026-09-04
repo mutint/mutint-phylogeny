@@ -37,7 +37,7 @@ from aledb_import.reference import parse_fasta
 from aledb_experiment.ancestor import exclude_ancestor_samples
 from aledb_experiment.ordering import sample_order
 from aledb_seq.util import observations_for_samples
-from aledb_seq.models import (Mutation, ResequencingExperiment,
+from aledb_seq.models import (Mutation, Sample,
                               UnassignedMissingCoverageEvidence)
 
 from aledb_phylogeny import parsimony
@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 #:
 #: **Two senses of "ancestor" meet here, and they are not the same thing.** This one is the
 #: reference sequence, the state a column is measured against. The other is
-#: `AleExperiment.ancestor`, a real sequenced sample that an experiment designates and whose
+#: `Experiment.ancestor`, a real sequenced sample that an experiment designates and whose
 #: mutations are subtracted before this matrix is built.
 #:
 #: Subtraction makes this root *more* honest than it was, rather than less. Its character at
@@ -102,13 +102,13 @@ def _missing_coverage(reseq_ids):
     """
     regions = {}
     rows = UnassignedMissingCoverageEvidence.objects.filter(
-        sequencing_experiment_id__in=reseq_ids)
+        sample_id__in=reseq_ids)
     for row in rows:
         try:
             start, end = int(row.start), int(row.end)
         except (TypeError, ValueError):
             continue
-        regions.setdefault(row.sequencing_experiment_id, []).append(
+        regions.setdefault(row.sample_id, []).append(
             (row.seq_id, start, end))
     return regions
 
@@ -121,7 +121,7 @@ def _is_uncovered(regions, seq_id, position):
 
 
 def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
-    """Ordered ``ResequencingExperiment`` rows that become tips.
+    """Ordered ``Sample`` rows that become tips.
 
     ``ale_ids`` narrows to those ALE labels; ``None`` means every ALE the experiment has, which
     is what every caller meant before the page grew a menu and is what keeps the exported
@@ -134,13 +134,13 @@ def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
     and a tree whose tips came out in a different order than the tables' columns would be
     read as a different tree.
     """
-    queryset = ResequencingExperiment.objects.select_related(
-        paths.to_ale()
+    queryset = Sample.objects.select_related(
+        paths.to_population()
     ).filter(
         **{paths.to_experiment_id(): ale_experiment_id}
     ).order_by(*sample_order())
     if ale_ids is not None:
-        queryset = queryset.filter(**{paths.to_ale_label() + "__in": ale_ids})
+        queryset = queryset.filter(**{paths.to_population_label() + "__in": ale_ids})
     if not include_populations:
         queryset = queryset.exclude(**{paths.to_sample(field="is_population"): True})
 
@@ -176,7 +176,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
                        .values_list("mutation_id", flat=True))
 
     mutations = Mutation.objects.filter(
-        ale_experiment_id=ale_experiment_id, id__in=observed_ids
+        experiment_id=ale_experiment_id, id__in=observed_ids
     # nulls_first, and it matters more here than anywhere else this rule is applied: these
     # are the character matrix's *columns*, so the backend's opinion about where a NULL
     # reseq_reference sorts changes the column order, and with it which of several equally
@@ -219,15 +219,15 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
     nsites = len(columns)
     frequencies = {}
     for observed in observations_for_samples(reseq_ids, ale_experiment_id).only(
-            "sequencing_experiment_id", "mutation_id", "frequency"):
+            "sample_id", "mutation_id", "frequency"):
         index = mutation_to_column.get(observed.mutation_id)
         if index is None:
             continue
-        current = frequencies.get((observed.sequencing_experiment_id, index))
+        current = frequencies.get((observed.sample_id, index))
         value = observed.frequency
         # Several Mutation rows can now share a column; keep the strongest observation.
         if current is None or (value is not None and value > current):
-            frequencies[(observed.sequencing_experiment_id, index)] = value
+            frequencies[(observed.sample_id, index)] = value
 
     regions = _missing_coverage(reseq_ids)
     reference = _reference_sequences(ale_experiment_id)
@@ -239,7 +239,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
     # trip to the database. The ancestor is synthetic and neither, but it is pruned before
     # anything is drawn, so it never needs an answer.
     populations = {ANCESTOR_TAXON: None}
-    # Flask number is ALEdb's time axis -- see the fixation plugin, which reads it the same
+    # The time point value is ALEdb's time axis -- see the fixation plugin, which reads it the same
     # way -- and it is the only thing that is. Isolate number was carried here for a while as
     # a stand-in on experiments where every sample lands in flask 1, but an isolate is which
     # isolate came from a flask, not when it was taken: on an auto-numbered import it is
@@ -255,7 +255,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
         taxa.append(taxon)
         labels[taxon] = sample.ale_flask_isolate_str
         populations[taxon] = bool(sample.is_population)
-        flasks[taxon] = sample.flask.flask_number if sample.flask_id else None
+        flasks[taxon] = sample.time_point.value if sample.time_point_id else None
         sample_states = []
         sample_chars = []
         sample_regions = regions.get(sample.id, [])

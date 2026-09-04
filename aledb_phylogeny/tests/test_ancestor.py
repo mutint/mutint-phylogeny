@@ -1,7 +1,7 @@
 """The designated ancestor is not a tip, and its mutations are not sites.
 
 Two senses of "ancestor" meet in this app and they are not the same thing. `ANCESTOR_TAXON` is
-the synthetic root standing for the *reference genome*; `AleExperiment.ancestor` is a real
+the synthetic root standing for the *reference genome*; `Experiment.ancestor` is a real
 sequenced sample the experiment designates. These tests are about the second, and about why
 leaving it in would be worse here than anywhere else:
 
@@ -22,8 +22,8 @@ Run with ``./mutint test aledb_phylogeny``.
 
 from django.test import TestCase
 
-from aledb_experiment.models import AleExperiment, AleId, Flask, Media
-from aledb_seq.models import Mutation, ObservedMutation, ResequencingExperiment
+from aledb_experiment.models import Experiment, Population, TimePoint, Media
+from aledb_seq.models import Mutation, ObservedMutation, Sample
 
 from aledb_phylogeny import genotypes
 
@@ -33,8 +33,8 @@ class PhylogenyAncestorTestCase(TestCase):
 
     def setUp(self):
         self.media = Media.objects.create()
-        self.experiment = AleExperiment.objects.create()
-        self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id="1")
+        self.experiment = Experiment.objects.create()
+        self.ale = Population.objects.create(experiment=self.experiment, name="1")
 
         self.ancestor = self.make_sample(flask_number=1)
         self.evolved_sample = self.make_sample(flask_number=2)
@@ -47,19 +47,19 @@ class PhylogenyAncestorTestCase(TestCase):
         self.observe(self.evolved_sample, self.evolved)
 
     def make_sample(self, flask_number):
-        flask, _ = Flask.objects.get_or_create(ale_id=self.ale, media=self.media,
-                                               flask_number=flask_number)
-        return ResequencingExperiment.objects.create(
-            flask=flask, isolate_number="1", is_population=False)
+        flask, _ = TimePoint.objects.get_or_create(population=self.ale, media=self.media,
+                                               value=flask_number)
+        return Sample.objects.create(
+            time_point=flask, name="1", is_population=False)
 
     def make_mutation(self, position, new_seq):
         return Mutation.objects.create(
-            ale_experiment=self.experiment, mutation_type="SNP", position=position,
+            experiment=self.experiment, mutation_type="SNP", position=position,
             sequence_change=new_seq, gene="geneA", reseq_reference="SYN001",
             gd_data={"new_seq": new_seq})
 
     def observe(self, sample, mutation):
-        return ObservedMutation.objects.create(sequencing_experiment=sample,
+        return ObservedMutation.objects.create(sample=sample,
                                                mutation=mutation, present=True, frequency=1)
 
     def matrix(self):

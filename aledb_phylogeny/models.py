@@ -1,6 +1,6 @@
 from django.db import models
 
-from aledb_experiment.models import AleExperiment
+from aledb_experiment.models import Experiment
 
 
 class PhylogeneticTree(models.Model):
@@ -26,7 +26,7 @@ class PhylogeneticTree(models.Model):
     """
 
     # A ForeignKey, not a OneToOneField: an experiment holds one row per selection.
-    ale_experiment = models.ForeignKey(AleExperiment, on_delete=models.CASCADE,
+    experiment = models.ForeignKey(Experiment, on_delete=models.CASCADE,
                                        related_name="phylogenies")
 
     # --- what was asked ---------------------------------------------------------------
@@ -35,7 +35,7 @@ class PhylogeneticTree(models.Model):
     # the unique constraint and every lookup use; these two are the readable truth beside it,
     # and what a rebuild reads back so it asks the same question again.
 
-    #: `AleId.ale_id` labels, sorted the way `selection.available_ales` orders them.
+    #: `Population.name` labels, sorted the way `selection.available_ales` orders them.
     ale_ids = models.JSONField(default=list)
     include_populations = models.BooleanField(default=True)
 
@@ -70,9 +70,9 @@ class PhylogeneticTree(models.Model):
     branch_mutations = models.JSONField(default=dict)
 
     class Meta:
-        unique_together = (("ale_experiment", "selection_key"),)
+        unique_together = (("experiment", "selection_key"),)
 
     def __str__(self):
         return "Phylogeny for %s over ALE %s (%d taxa, %d steps)" % (
-            self.ale_experiment_id, ", ".join(self.ale_ids or []) or "(none)",
+            self.experiment_id, ", ".join(self.ale_ids or []) or "(none)",
             self.n_taxa, self.parsimony_score)

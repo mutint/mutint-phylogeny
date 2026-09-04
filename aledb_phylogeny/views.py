@@ -8,7 +8,7 @@ from django.template import loader
 import aledb_seq.views.common
 from aledb_common.logger import join_extras, user_extra
 from aledb_common.util import get_user_context
-from aledb_experiment.models import AleExperiment
+from aledb_experiment.models import Experiment
 from aledb_seq.breseq_report import build_rows
 from aledb_seq.models import ObservedMutation
 
@@ -32,7 +32,7 @@ def phylogeny(request):
     context = get_user_context(request.user)
     try:
         experiment = aledb_seq.views.common.get_ale_experiment(request)
-    except AleExperiment.DoesNotExist:
+    except Experiment.DoesNotExist:
         return aledb_seq.views.common.no_experiment_selected(
             request, context, logger, "phylogeny")
 
@@ -139,7 +139,7 @@ def branch(request, nodes):
     """
     try:
         experiment = aledb_seq.views.common.get_ale_experiment(request)
-    except AleExperiment.DoesNotExist:
+    except Experiment.DoesNotExist:
         return JsonResponse({"error": "no experiment selected"}, status=400)
 
     util.ensure_current(experiment.id)
@@ -168,7 +168,7 @@ def branch(request, nodes):
     seen = set()
     queryset = ObservedMutation.objects.filter(
         mutation_id__in=mutation_ids,
-        mutation__ale_experiment_id=experiment.id,
+        mutation__experiment_id=experiment.id,
     ).select_related("mutation").order_by(
         "mutation__reseq_reference", "mutation__position", "id")
     for observation in queryset:
@@ -194,7 +194,7 @@ def download(request, what):
     """The artifacts ``gdtools PHYLOGENY`` writes, for reproducing the run outside ALEdb."""
     try:
         experiment = aledb_seq.views.common.get_ale_experiment(request)
-    except AleExperiment.DoesNotExist:
+    except Experiment.DoesNotExist:
         return HttpResponse("Select an experiment first.", status=400,
                             content_type="text/plain")
 

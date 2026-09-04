@@ -14,7 +14,7 @@ It is not how a tree is *refreshed* after the mutations change. Nothing refreshe
 `./aledb rebuild --only aledb_phylogeny` **discards** an experiment's cached trees, and the
 page then offers to build again. `--list` shows the entry under that name.
 
-`--ale` takes an `AleId` label (`1`, `Ara-1`), repeatable, and defaults to the same first ALE
+`--ale` takes an `Population` label (`1`, `Ara-1`), repeatable, and defaults to the same first ALE
 the page opens on, so the two agree about what "the tree for this experiment" means. The count
 printed is the number of taxa and the parsimony score. A tree over fewer than three taxa has no
 topology to speak of, which is the usual reason a tree looks trivial rather than wrong -- and
@@ -33,7 +33,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("experiment_id", nargs="?", type=int, default=None,
-                            help="AleExperiment primary key; omit for all live experiments")
+                            help="Experiment primary key; omit for all live experiments")
         parser.add_argument("--exclude-populations", action="store_true",
                             help="leave population samples out of the tree")
         parser.add_argument("--ale", action="append", dest="ales", default=None,
@@ -43,18 +43,18 @@ class Command(BaseCommand):
                             help="every ALE the experiment has, as one tree")
 
     def handle(self, *args, **options):
-        from aledb_experiment.models import AleExperiment, live
+        from aledb_experiment.models import Experiment, live
 
         experiment_id = options.get("experiment_id")
         if experiment_id is not None:
             try:
-                experiments = [AleExperiment.objects.get(pk=experiment_id)]
-            except AleExperiment.DoesNotExist:
+                experiments = [Experiment.objects.get(pk=experiment_id)]
+            except Experiment.DoesNotExist:
                 raise CommandError("no such experiment: %s" % experiment_id)
         else:
             # live(), not objects.all(): a soft-deleted experiment's tree is work whose
             # result nobody can see.
-            experiments = list(live(AleExperiment.objects.all()))
+            experiments = list(live(Experiment.objects.all()))
 
         include_populations = not options.get("exclude_populations")
         named = options.get("ales")

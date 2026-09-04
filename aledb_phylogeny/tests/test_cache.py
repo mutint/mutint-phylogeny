@@ -18,8 +18,8 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from aledb_common.rebuild_registry import is_stale, request_rebuild, run_rebuilds
-from aledb_experiment.models import AleExperiment, AleId, Flask, Media
-from aledb_seq.models import Mutation, ObservedMutation, ResequencingExperiment
+from aledb_experiment.models import Experiment, Population, TimePoint, Media
+from aledb_seq.models import Mutation, ObservedMutation, Sample
 
 from aledb_phylogeny import selection, util
 from aledb_phylogeny.models import PhylogeneticTree
@@ -36,11 +36,11 @@ class TreeCacheTestCase(TestCase):
         self.client.force_login(self.owner)
         created = self.client.post(
             "/ale/projects/create/", {"name": "P", "experiment": "E"}).json()
-        self.experiment = AleExperiment.objects.get(pk=created["experiment_id"])
+        self.experiment = Experiment.objects.get(pk=created["experiment_id"])
 
         self.media = Media.objects.create()
-        self.ale = AleId.objects.create(ale_experiment=self.experiment, ale_id="1")
-        self.other_ale = AleId.objects.create(ale_experiment=self.experiment, ale_id="2")
+        self.ale = Population.objects.create(experiment=self.experiment, name="1")
+        self.other_ale = Population.objects.create(experiment=self.experiment, name="2")
 
         # Three samples in ALE 1 sharing some mutations and not others, so there is a topology
         # rather than a star, and one in ALE 2 so a selection can mean something.
@@ -59,19 +59,19 @@ class TreeCacheTestCase(TestCase):
         self.all_ales = list(self.tree.ale_ids)
 
     def _sample(self, ale, flask_number):
-        flask, _ = Flask.objects.get_or_create(ale_id=ale, media=self.media,
-                                               flask_number=flask_number)
-        return ResequencingExperiment.objects.create(
-            flask=flask, isolate_number=1, is_population=False)
+        flask, _ = TimePoint.objects.get_or_create(population=ale, media=self.media,
+                                               value=flask_number)
+        return Sample.objects.create(
+            time_point=flask, name=1, is_population=False)
 
     def _mutation(self, position):
         return Mutation.objects.create(
-            ale_experiment=self.experiment, mutation_type="SNP", position=position,
+            experiment=self.experiment, mutation_type="SNP", position=position,
             sequence_change="T", gene="geneA", reseq_reference="SYN001",
             gd_data={"new_seq": "T"})
 
     def _observe(self, sample, mutation):
-        return ObservedMutation.objects.create(sequencing_experiment=sample,
+        return ObservedMutation.objects.create(sample=sample,
                                                mutation=mutation, present=True, frequency=1)
 
     def _get(self):
