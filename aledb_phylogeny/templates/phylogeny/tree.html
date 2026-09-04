@@ -156,7 +156,7 @@
                state, and there is no checkbox to disagree with it. {% endcomment %}
             <div id="phylo-ale-inputs"></div>
             <div class="phylo-row">
-                <label class="phylo-row-label">ALEs</label>
+                <label class="phylo-row-label">Populations</label>
                 <div class="btn-group" id="phylo-ale-menu">
                     <button type="button" class="btn btn-default btn-sm dropdown-toggle"
                             data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
@@ -174,7 +174,7 @@
                                         class="phylo-ale-samples">{{ ale.samples }} sample{{ ale.samples|pluralize }}</span></a>
                             </li>
                         {% empty %}
-                            <li class="disabled"><a href="#">no ALEs in this experiment</a></li>
+                            <li class="disabled"><a href="#">no populations in this experiment</a></li>
                         {% endfor %}
                     </ul>
                 </div>
