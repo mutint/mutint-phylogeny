@@ -63,7 +63,7 @@ logger = logging.getLogger(__name__)
 ANCESTOR_TAXON = "ancestor"
 
 # breseq's identity fields, which are narrower than ALEdb's dedup key -- see _column_key.
-IDENTITY_FIELDS = ("reseq_reference", "position", "mutation_type",
+IDENTITY_FIELDS = ("seq_id", "position", "mutation_type",
                    "sequence_change", "feature_length")
 
 
@@ -178,9 +178,9 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
         experiment_id=experiment_id, id__in=call_ids
     # nulls_first, and it matters more here than anywhere else this rule is applied: these
     # are the character matrix's *columns*, so the backend's opinion about where a NULL
-    # reseq_reference sorts changes the column order, and with it which of several equally
+    # seq_id sorts changes the column order, and with it which of several equally
     # parsimonious trees is inferred. A different tree, with no error.
-    ).order_by(F("reseq_reference").asc(nulls_first=True), "position", "id")
+    ).order_by(F("seq_id").asc(nulls_first=True), "position", "id")
 
     # Group by breseq's identity so annotation drift cannot split one event into two columns.
     grouped = {}
@@ -209,7 +209,7 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
             "mutation_id": first.id,
             "type": first.mutation_type,
             "position": first.position,
-            "seq_id": first.reseq_reference,
+            "seq_id": first.seq_id,
             "new_seq": _new_seq(first),
             "gene": first.gene or "",
             "key": "%s_%s_%s" % (first.id, first.mutation_type, first.position),

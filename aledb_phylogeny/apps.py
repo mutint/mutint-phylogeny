@@ -40,7 +40,7 @@ class PhylogenyConfig(AppConfig):
         # the read path is what turns that mark into a discard.
         #
         # No `register_sequence_rename_hook` any more. It existed because `site_mutation_ids`
-        # was a *positional* list and the character matrix is ordered by `reseq_reference`, so
+        # was a *positional* list and the character matrix is ordered by `seq_id`, so
         # renaming a contig could move columns under stored indices. Nothing stored is
         # positional now -- `taxon_key` and `branch_mutations` hold Mutation ids, and ids do
         # not move -- so a rename cannot make a cached tree wrong.

@@ -52,7 +52,7 @@ class PhylogenyAncestorTestCase(TestCase):
     def make_mutation(self, position, new_seq):
         return Mutation.objects.create(
             experiment=self.experiment, mutation_type="SNP", position=position,
-            sequence_change=new_seq, gene="geneA", reseq_reference="SYN001",
+            sequence_change=new_seq, gene="geneA", seq_id="SYN001",
             gd_data={"new_seq": new_seq})
 
     def observe(self, sample, mutation):

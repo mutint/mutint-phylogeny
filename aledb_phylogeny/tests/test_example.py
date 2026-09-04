@@ -410,10 +410,10 @@ class RebuildCommandTestCase(TestCase):
 class NothingStoredIsPositionalTestCase(TestCase):
     """Why this plugin no longer registers a sequence-rename hook.
 
-    It used to. Core rewrites `Mutation.reseq_reference` when an experiment's contigs are
+    It used to. Core rewrites `Mutation.seq_id` when an experiment's contigs are
     renamed, and this plugin's stored tree was its blind spot -- not because of the names,
     which nothing here keeps, but because of *ordering*: the character matrix is built
-    `order_by("reseq_reference", "position", "id")` and `site_mutation_ids` was a positional
+    `order_by("seq_id", "position", "id")` and `site_mutation_ids` was a positional
     list, so renaming one contig could move its columns relative to another's and leave every
     index off by some amount.
 

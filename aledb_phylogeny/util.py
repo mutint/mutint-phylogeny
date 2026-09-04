@@ -219,7 +219,7 @@ def branch_mutation_queryset(tree, node):
     ids = (tree.branch_mutations or {}).get(node, [])
     if not ids:
         return Mutation.objects.none()
-    # nulls_first: reseq_reference is nullable, and SQLite sorts NULLs first while
+    # nulls_first: seq_id is nullable, and SQLite sorts NULLs first while
     # PostgreSQL sorts them last. Stated rather than inherited.
     return Mutation.objects.filter(id__in=ids).order_by(
-        F("reseq_reference").asc(nulls_first=True), "position")
+        F("seq_id").asc(nulls_first=True), "position")
