@@ -35,7 +35,7 @@ class TreeCacheTestCase(TestCase):
         self.owner = User.objects.create(username="owner", email="o@e.com", is_active=True)
         self.client.force_login(self.owner)
         created = self.client.post(
-            "/ale/projects/create/", {"name": "P", "experiment": "E"}).json()
+            "/project/create/", {"name": "P", "experiment": "E"}).json()
         self.experiment = Experiment.objects.get(pk=created["experiment_id"])
 
         self.media = Media.objects.create()
@@ -75,14 +75,14 @@ class TreeCacheTestCase(TestCase):
                                                mutation=mutation, present=True, frequency=1)
 
     def _get(self):
-        return self.client.get(PAGE, {"ale_experiment_id": self.experiment.id})
+        return self.client.get(PAGE, {"experiment_id": self.experiment.id})
 
     def _post(self, ale_ids, populations=True):
         data = {"ale_ids": ale_ids}
         if populations:
             data["include_mixed"] = "1"
         return self.client.post(
-            "%s?ale_experiment_id=%s" % (PAGE, self.experiment.id), data)
+            "%s?experiment_id=%s" % (PAGE, self.experiment.id), data)
 
     # --- what throws it away ---------------------------------------------------------------
 
@@ -227,7 +227,7 @@ class TreeCacheTestCase(TestCase):
         tree = util.get_tree(self.experiment.id, ["1"], True)
 
         response = self.client.post(
-            "%s?ale_experiment_id=%s" % (PAGE, self.experiment.id),
+            "%s?experiment_id=%s" % (PAGE, self.experiment.id),
             {"ale_ids": ["1"], "include_mixed": "1",
              "displayed_key": tree.selection_key})
 
@@ -290,7 +290,7 @@ class TreeCacheTestCase(TestCase):
         node = next(name for name, ids in tree.branch_mutations.items() if ids)
 
         response = self.client.get("%sbranch/%s" % (PAGE, node),
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
 
         self.assertEqual(200, response.status_code)
         self.assertEqual([node], response.json()["nodes"])
@@ -303,7 +303,7 @@ class TreeCacheTestCase(TestCase):
         expected = len({mid for name in carrying for mid in tree.branch_mutations[name]})
 
         response = self.client.get("%sbranch/%s" % (PAGE, ",".join(carrying)),
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
 
         payload = response.json()
         self.assertEqual(carrying, payload["nodes"])
@@ -318,6 +318,6 @@ class TreeCacheTestCase(TestCase):
         run_rebuilds(self.experiment.id)
 
         response = self.client.get("%sbranch/n1" % PAGE,
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
 
         self.assertEqual(404, response.status_code)

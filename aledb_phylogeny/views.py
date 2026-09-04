@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def _experiment_url(experiment_id):
-    return "/phylogeny/?ale_experiment_id=%s" % experiment_id
+    return "/phylogeny/?experiment_id=%s" % experiment_id
 
 
 def _error(request, context, message):
@@ -31,7 +31,7 @@ def phylogeny(request):
     """The tree page. POST applies an ALE selection and builds; GET renders what is cached."""
     context = get_user_context(request.user)
     try:
-        experiment = aledb_seq.views.common.get_ale_experiment(request)
+        experiment = aledb_seq.views.common.get_experiment(request)
     except Experiment.DoesNotExist:
         return aledb_seq.views.common.no_experiment_selected(
             request, context, logger, "phylogeny")
@@ -87,8 +87,8 @@ def phylogeny(request):
                 branch_labels[name] = len(ids)
 
         context.update({
-            "ale_experiment_id": experiment_id,
-            "ale_experiment_name": experiment.name,
+            "experiment_id": experiment_id,
+            "experiment_name": experiment.name,
             "ale_project_name": experiment.project.name,
             "ale_project_id": experiment.project.id,
             "title": "%s Phylogeny" % experiment.name,
@@ -138,7 +138,7 @@ def branch(request, nodes):
     carry the same character under homoplasy, and a column resolves to `Mutation` ids.
     """
     try:
-        experiment = aledb_seq.views.common.get_ale_experiment(request)
+        experiment = aledb_seq.views.common.get_experiment(request)
     except Experiment.DoesNotExist:
         return JsonResponse({"error": "no experiment selected"}, status=400)
 
@@ -193,7 +193,7 @@ def branch(request, nodes):
 def download(request, what):
     """The artifacts ``gdtools PHYLOGENY`` writes, for reproducing the run outside ALEdb."""
     try:
-        experiment = aledb_seq.views.common.get_ale_experiment(request)
+        experiment = aledb_seq.views.common.get_experiment(request)
     except Experiment.DoesNotExist:
         return HttpResponse("Select an experiment first.", status=400,
                             content_type="text/plain")

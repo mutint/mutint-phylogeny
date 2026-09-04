@@ -111,7 +111,7 @@ class ExampleDatasetTestCase(TestCase):
         self.assertNotIn("ancestor", tree.newick)
         self.assertNotIn("ancestor", tree.taxon_key)
         for entry in tree.taxon_key.values():
-            self.assertIsNotNone(entry["reseq_id"],
+            self.assertIsNotNone(entry["sample_id"],
                                  "every remaining tip must be a real sample")
 
     def test_pruning_the_ancestor_keeps_the_stem_branch_and_its_mutations(self):
@@ -208,14 +208,14 @@ class ExamplePageTestCase(TestCase):
         labels = [entry["label"]
                   for entry in selection.available_ales(self.experiment.id)]
         response = self.client.post(
-            "/phylogeny/?ale_experiment_id=%s" % self.experiment.id,
+            "/phylogeny/?experiment_id=%s" % self.experiment.id,
             {"ale_ids": labels, "include_mixed": "1"})
         self.assertEqual(302, response.status_code)
         return util.get_tree(self.experiment.id, labels, True)
 
     def test_page_renders_before_a_tree_exists(self):
         response = self.client.get("/phylogeny/",
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         self.assertIn(b"No tree has been built", response.content)
 
@@ -223,7 +223,7 @@ class ExamplePageTestCase(TestCase):
         self._build_all()
 
         response = self.client.get("/phylogeny/",
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         self.assertIn(b"phylo-newick", response.content)
         self.assertIn(b"Regenerate tree", response.content)
@@ -233,7 +233,7 @@ class ExamplePageTestCase(TestCase):
         ancestor alone. The menu disables the button, so this is only reachable by hand, and
         it has to say so rather than silently building a one-taxon tree."""
         response = self.client.post(
-            "/phylogeny/?ale_experiment_id=%s" % self.experiment.id,
+            "/phylogeny/?experiment_id=%s" % self.experiment.id,
             {"include_mixed": "1"})
         self.assertEqual(200, response.status_code)
         self.assertIn(b"Select at least one ALE", response.content)
@@ -255,7 +255,7 @@ class ExamplePageTestCase(TestCase):
                           if gene]
 
         response = self.client.get("/phylogeny/branch/%s" % node,
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         payload = response.json()
         self.assertEqual(1, payload["count"])
@@ -277,7 +277,7 @@ class ExamplePageTestCase(TestCase):
         node = next(name for name, ids in tree.branch_mutations.items()
                     if name.startswith("n") and ids)
         response = self.client.get("/phylogeny/branch/%s" % node,
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
         self.assertNotIn("breseq-freq", response.json()["html"])
 
     def test_a_branch_with_no_mutations_says_so(self):
@@ -287,7 +287,7 @@ class ExamplePageTestCase(TestCase):
         if not empty:
             self.skipTest("every branch on this dataset carries a mutation")
         response = self.client.get("/phylogeny/branch/%s" % empty[0],
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
         payload = response.json()
         self.assertEqual(0, payload["count"])
         self.assertIn("No mutations occurred on this branch", payload["html"])
@@ -312,20 +312,20 @@ class ExamplePageTestCase(TestCase):
                       "the hyphen must survive into the tree, being legal in Newick")
 
         response = self.client.get("/phylogeny/branch/Ara-1_500gen_762B",
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
         self.assertEqual(200, response.status_code)
         self.assertEqual(["Ara-1_500gen_762B"], response.json()["labels"])
 
     def test_branch_endpoint_without_a_tree_is_a_404_not_a_500(self):
         response = self.client.get("/phylogeny/branch/n1",
-                                   {"ale_experiment_id": self.experiment.id})
+                                   {"experiment_id": self.experiment.id})
         self.assertEqual(404, response.status_code)
 
     def test_downloads_reproduce_the_gdtools_artifacts(self):
         # All six lineages: the counts below are the README's, and the page would otherwise
         # be downloading the one-ALE default.
         self._build_all()
-        base = {"ale_experiment_id": self.experiment.id}
+        base = {"experiment_id": self.experiment.id}
 
         genotypes_response = self.client.get("/phylogeny/download/genotypes", base)
         self.assertEqual(200, genotypes_response.status_code)

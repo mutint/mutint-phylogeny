@@ -21,9 +21,9 @@ logger = logging.getLogger(__name__)
 MAX_TREES_PER_EXPERIMENT = 8
 
 
-def build_tree(ale_experiment_id, include_mixed=True, ale_ids=None):
+def build_tree(experiment_id, include_mixed=True, ale_ids=None):
     """Infer the tree and return everything needed to store it, without touching the DB."""
-    matrix = genotypes.build_matrix(ale_experiment_id, include_mixed, ale_ids)
+    matrix = genotypes.build_matrix(experiment_id, include_mixed, ale_ids)
     taxa = matrix["taxa"]
     nsites = len(matrix["columns"])
 
@@ -86,7 +86,7 @@ def build_tree(ale_experiment_id, include_mixed=True, ale_ids=None):
         # Keyed by the name printed in the Newick, because that is what a click on a branch
         # reports and what branch_mutations is keyed by.
         "taxon_key": {
-            display[taxon]: {"reseq_id": matrix["sample_ids"].get(taxon),
+            display[taxon]: {"sample_id": matrix["sample_ids"].get(taxon),
                              "label": matrix["labels"][taxon],
                              "taxon": taxon,
                              "mixed": matrix["mixed"].get(taxon, False),
@@ -98,7 +98,7 @@ def build_tree(ale_experiment_id, include_mixed=True, ale_ids=None):
     }
 
 
-def rebuild_phylogeny(ale_experiment_id, include_mixed=True, ale_ids=None):
+def rebuild_phylogeny(experiment_id, include_mixed=True, ale_ids=None):
     """Recompute and cache the tree for one selection. Returns the row.
 
     ``ale_ids=None`` means every ALE the experiment has -- what this function meant before the
@@ -118,13 +118,13 @@ def rebuild_phylogeny(ale_experiment_id, include_mixed=True, ale_ids=None):
     # rebuild has ever run -- `./aledb rebuild_phylogeny` on a fresh import, or a test -- from
     # being thrown away by the very next page view, since a missing `DerivedDataState` row
     # already counts as stale.
-    ensure_current(ale_experiment_id)
+    ensure_current(experiment_id)
 
-    experiment = aledb_experiment.models.Experiment.objects.get(pk=ale_experiment_id)
+    experiment = aledb_experiment.models.Experiment.objects.get(pk=experiment_id)
     if ale_ids is None:
-        ale_ids = [entry["label"] for entry in selection.available_ales(ale_experiment_id)]
+        ale_ids = [entry["label"] for entry in selection.available_ales(experiment_id)]
 
-    built = build_tree(ale_experiment_id, include_mixed, ale_ids)
+    built = build_tree(experiment_id, include_mixed, ale_ids)
     key = selection.selection_key(ale_ids, include_mixed)
 
     PhylogeneticTree.objects.filter(experiment=experiment, selection_key=key).delete()
@@ -158,7 +158,7 @@ def _evict(experiment):
 REBUILD_NAME = None
 
 
-def discard_cached_trees(ale_experiment_id):
+def discard_cached_trees(experiment_id):
     """Every cached tree for this experiment, gone.
 
     This is what is registered with `rebuild_registry`, and it is a *deletion* where the other
@@ -178,10 +178,10 @@ def discard_cached_trees(ale_experiment_id):
     `auto=False` was that inferring a tree costs seconds and nobody had asked for one. A DELETE
     costs nothing, so it can run wherever anything else does.
     """
-    PhylogeneticTree.objects.filter(experiment_id=ale_experiment_id).delete()
+    PhylogeneticTree.objects.filter(experiment_id=experiment_id).delete()
 
 
-def ensure_current(ale_experiment_id):
+def ensure_current(experiment_id):
     """Turn a pending staleness mark into a discard, before anything reads or writes a tree.
 
     `run_rebuilds` already does this wherever it is called -- at the end of an import, on a
@@ -195,10 +195,10 @@ def ensure_current(ale_experiment_id):
         return
     from aledb_common.rebuild_registry import ensure_fresh
 
-    ensure_fresh(REBUILD_NAME, ale_experiment_id)
+    ensure_fresh(REBUILD_NAME, experiment_id)
 
 
-def get_tree(ale_experiment_id, ale_ids, include_mixed):
+def get_tree(experiment_id, ale_ids, include_mixed):
     """The cached tree for exactly this question, or None.
 
     Deliberately does not build on demand: a tree is inferred when somebody asks for one, and a
@@ -206,7 +206,7 @@ def get_tree(ale_experiment_id, ale_ids, include_mixed):
     hangs for no reason the reader can see.
     """
     return PhylogeneticTree.objects.filter(
-        experiment_id=ale_experiment_id,
+        experiment_id=experiment_id,
         selection_key=selection.selection_key(ale_ids, include_mixed)).first()
 
 

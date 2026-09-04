@@ -78,14 +78,14 @@ def _column_key(mutation):
     return tuple(getattr(mutation, field) for field in IDENTITY_FIELDS)
 
 
-def _reference_sequences(ale_experiment_id):
+def _reference_sequences(experiment_id):
     """``{seq_id: sequence}`` for the experiment, or ``{}`` when no reference is stored.
 
     Needed only to look up the ancestral base of a SNP column, exactly as in breseq. Without
     it those columns fall back to ``A``/``T``, which changes nothing for the tree.
     """
     try:
-        path = experiment_reference_path(ale_experiment_id, REFERENCE_FASTA)
+        path = experiment_reference_path(experiment_id, REFERENCE_FASTA)
     except (ValueError, TypeError):
         return {}
     if not path or not os.path.exists(path):
@@ -94,15 +94,15 @@ def _reference_sequences(ale_experiment_id):
         return {seq_id: sequence for seq_id, sequence in parse_fasta(handle)}
 
 
-def _missing_coverage(reseq_ids):
-    """``{reseq_id: [(seq_id, start, end), ...]}``.
+def _missing_coverage(sample_ids):
+    """``{sample_id: [(seq_id, start, end), ...]}``.
 
     ``start``/``end`` are ``CharField``s on the model, so they are cast here -- compared as
     strings, "1000" sorts before "9", and the ranges would be silently wrong.
     """
     regions = {}
     rows = UnassignedMissingCoverageEvidence.objects.filter(
-        sample_id__in=reseq_ids)
+        sample_id__in=sample_ids)
     for row in rows:
         try:
             start, end = int(row.start), int(row.end)
@@ -120,7 +120,7 @@ def _is_uncovered(regions, seq_id, position):
     return False
 
 
-def get_samples(ale_experiment_id, include_mixed=True, ale_ids=None):
+def get_samples(experiment_id, include_mixed=True, ale_ids=None):
     """Ordered ``Sample`` rows that become tips.
 
     ``ale_ids`` narrows to those ALE labels; ``None`` means every ALE the experiment has, which
@@ -137,7 +137,7 @@ def get_samples(ale_experiment_id, include_mixed=True, ale_ids=None):
     queryset = Sample.objects.select_related(
         paths.to_population()
     ).filter(
-        **{paths.to_experiment_id(): ale_experiment_id}
+        **{paths.to_experiment_id(): experiment_id}
     ).order_by(*sample_order())
     if ale_ids is not None:
         queryset = queryset.filter(**{paths.to_population_label() + "__in": ale_ids})
@@ -149,11 +149,11 @@ def get_samples(ale_experiment_id, include_mixed=True, ale_ids=None):
     # subtracted from the matrix, so its row comes out all-ANCESTRAL -- identical to the
     # synthetic root below -- and parsimony would be handed two indistinguishable taxa to hang
     # off an arbitrary zero-length branch.
-    queryset = exclude_ancestor_samples(queryset, ale_experiment_id)
+    queryset = exclude_ancestor_samples(queryset, experiment_id)
     return list(queryset)
 
 
-def build_matrix(ale_experiment_id, include_mixed=True, ale_ids=None):
+def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
     """Return the character matrix for one experiment, or for some of its ALEs.
 
     ``{'taxa': [...], 'labels': {...}, 'states': {taxon: [0|1|None, ...]},
@@ -163,8 +163,8 @@ def build_matrix(ale_experiment_id, include_mixed=True, ale_ids=None):
     nucleotide rendering used for the downloadable PHYLIP file. ``columns`` carries each
     column's representative ``Mutation`` ids, in column order.
     """
-    samples = get_samples(ale_experiment_id, include_mixed, ale_ids)
-    reseq_ids = [sample.id for sample in samples]
+    samples = get_samples(experiment_id, include_mixed, ale_ids)
+    sample_ids = [sample.id for sample in samples]
 
     # Only mutations actually observed in an included sample become columns. gdtools builds
     # its master list by merging the .gd files it was given, so a sample left out takes its
@@ -172,11 +172,11 @@ def build_matrix(ale_experiment_id, include_mixed=True, ale_ids=None):
     # count while contributing nothing. This is what makes the populations toggle -- and the
     # ALE menu, which drops samples the same way -- change the alignment rather than just
     # blank a row.
-    observed_ids = set(observations_for_samples(reseq_ids, ale_experiment_id)
+    observed_ids = set(observations_for_samples(sample_ids, experiment_id)
                        .values_list("mutation_id", flat=True))
 
     mutations = Mutation.objects.filter(
-        experiment_id=ale_experiment_id, id__in=observed_ids
+        experiment_id=experiment_id, id__in=observed_ids
     # nulls_first, and it matters more here than anywhere else this rule is applied: these
     # are the character matrix's *columns*, so the backend's opinion about where a NULL
     # reseq_reference sorts changes the column order, and with it which of several equally
@@ -218,7 +218,7 @@ def build_matrix(ale_experiment_id, include_mixed=True, ale_ids=None):
 
     nsites = len(columns)
     frequencies = {}
-    for observed in observations_for_samples(reseq_ids, ale_experiment_id).only(
+    for observed in observations_for_samples(sample_ids, experiment_id).only(
             "sample_id", "mutation_id", "frequency"):
         index = mutation_to_column.get(observed.mutation_id)
         if index is None:
@@ -229,8 +229,8 @@ def build_matrix(ale_experiment_id, include_mixed=True, ale_ids=None):
         if current is None or (value is not None and value > current):
             frequencies[(observed.sample_id, index)] = value
 
-    regions = _missing_coverage(reseq_ids)
-    reference = _reference_sequences(ale_experiment_id)
+    regions = _missing_coverage(sample_ids)
+    reference = _reference_sequences(experiment_id)
 
     taxa = [ANCESTOR_TAXON]
     labels = {ANCESTOR_TAXON: "ancestor"}

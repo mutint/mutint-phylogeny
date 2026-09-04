@@ -128,8 +128,8 @@
 {% endblock %}
 
 {% block header %}
-    <b><a href="/ale/project/{{ ale_project_id }}">{{ ale_project_name }}</a>:
-        {{ ale_experiment_name }}</b>
+    <b><a href="/project/{{ ale_project_id }}">{{ ale_project_name }}</a>:
+        {{ experiment_name }}</b>
 {% endblock %}
 
 {% block content %}
@@ -145,7 +145,7 @@
            seconds on a real experiment, so a menu that rebuilt on every tick would build one
            tree per click on the way to the set you wanted. {% endcomment %}
         <form method="post" id="phylo-build"
-              action="/phylogeny/?ale_experiment_id={{ ale_experiment_id }}"
+              action="/phylogeny/?experiment_id={{ experiment_id }}"
               style="margin-bottom: 15px;">
             {% csrf_token %}
             {% comment %} Which tree is on screen. The view builds unless this says the reader
@@ -361,10 +361,10 @@
                                     <li><a href="#" id="phylo-download-png">Image (PNG)</a></li>
                                     <li><a href="#" id="phylo-download-svg">Image (SVG)</a></li>
                                     <li role="separator" class="divider"></li>
-                                    <li><a href="/phylogeny/download/tree?ale_experiment_id={{ ale_experiment_id }}">Tree (Newick)</a></li>
-                                    <li><a href="/phylogeny/download/genotypes?ale_experiment_id={{ ale_experiment_id }}">Alignment (PHYLIP)</a></li>
-                                    <li><a href="/phylogeny/download/fasta?ale_experiment_id={{ ale_experiment_id }}">Alignment (FASTA)</a></li>
-                                    <li><a href="/phylogeny/download/key?ale_experiment_id={{ ale_experiment_id }}">Mutation key (text)</a></li>
+                                    <li><a href="/phylogeny/download/tree?experiment_id={{ experiment_id }}">Tree (Newick)</a></li>
+                                    <li><a href="/phylogeny/download/genotypes?experiment_id={{ experiment_id }}">Alignment (PHYLIP)</a></li>
+                                    <li><a href="/phylogeny/download/fasta?experiment_id={{ experiment_id }}">Alignment (FASTA)</a></li>
+                                    <li><a href="/phylogeny/download/key?experiment_id={{ experiment_id }}">Mutation key (text)</a></li>
                                 </ul>
                             </span>
                         </div>
@@ -415,7 +415,7 @@
                 var newick = JSON.parse(document.getElementById("phylo-newick").textContent);
                 var counts = JSON.parse(document.getElementById("phylo-counts").textContent);
                 var taxa = JSON.parse(document.getElementById("phylo-taxa").textContent);
-                var expId = "{{ ale_experiment_id }}";
+                var expId = "{{ experiment_id }}";
                 var panel = document.getElementById("phylo-branch");
                 var title = document.getElementById("phylo-branch-title");
                 var hint = document.getElementById("phylo-branch-hint");
@@ -652,7 +652,7 @@
                        separator stays the only comma in the path. */
                     fetch("/phylogeny/branch/"
                           + selected.map(encodeURIComponent).join(",")
-                          + "?ale_experiment_id=" + encodeURIComponent(expId))
+                          + "?experiment_id=" + encodeURIComponent(expId))
                         .then(function (response) {
                             if (!response.ok) { throw new Error("HTTP " + response.status); }
                             return response.json();
