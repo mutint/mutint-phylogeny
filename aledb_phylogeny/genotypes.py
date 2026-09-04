@@ -254,7 +254,7 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
         taxa.append(taxon)
         labels[taxon] = sample.label
         mixed[taxon] = bool(sample.is_mixed)
-        flasks[taxon] = sample.time_point.value if sample.time_point_id else None
+        flasks[taxon] = sample.time_point
         sample_states = []
         sample_chars = []
         sample_regions = regions.get(sample.id, [])

@@ -22,7 +22,7 @@ Run with ``./mutint test aledb_phylogeny``.
 
 from django.test import TestCase
 
-from aledb_experiment.models import Experiment, Population, TimePoint, Media
+from aledb_experiment.models import Experiment, Population
 from aledb_sample.models import Mutation, MutationCall, Sample
 
 from aledb_phylogeny import genotypes
@@ -32,7 +32,6 @@ class PhylogenyAncestorTestCase(TestCase):
     """One ALE of two samples. `ancestral` is in both; `evolved` is in one."""
 
     def setUp(self):
-        self.media = Media.objects.create()
         self.experiment = Experiment.objects.create()
         self.ale = Population.objects.create(experiment=self.experiment, name="1")
 
@@ -47,10 +46,8 @@ class PhylogenyAncestorTestCase(TestCase):
         self.observe(self.evolved_sample, self.evolved)
 
     def make_sample(self, flask_number):
-        flask, _ = TimePoint.objects.get_or_create(population=self.ale, media=self.media,
-                                               value=flask_number)
         return Sample.objects.create(
-            time_point=flask, name="1", is_clonal=True)
+            population=self.ale, time_point=flask_number, name="1", is_clonal=True)
 
     def make_mutation(self, position, new_seq):
         return Mutation.objects.create(

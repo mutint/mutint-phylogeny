@@ -18,7 +18,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from aledb_common.rebuild_registry import is_stale, request_rebuild, run_rebuilds
-from aledb_experiment.models import Experiment, Population, TimePoint, Media
+from aledb_experiment.models import Experiment, Population
 from aledb_sample.models import Mutation, MutationCall, Sample
 
 from aledb_phylogeny import selection, util
@@ -37,8 +37,6 @@ class TreeCacheTestCase(TestCase):
         created = self.client.post(
             "/project/create/", {"name": "P", "experiment": "E"}).json()
         self.experiment = Experiment.objects.get(pk=created["experiment_id"])
-
-        self.media = Media.objects.create()
         self.ale = Population.objects.create(experiment=self.experiment, name="1")
         self.other_ale = Population.objects.create(experiment=self.experiment, name="2")
 
@@ -59,10 +57,8 @@ class TreeCacheTestCase(TestCase):
         self.all_ales = list(self.tree.ale_ids)
 
     def _sample(self, ale, flask_number):
-        flask, _ = TimePoint.objects.get_or_create(population=ale, media=self.media,
-                                               value=flask_number)
         return Sample.objects.create(
-            time_point=flask, name=1, is_clonal=True)
+            population=ale, time_point=flask_number, name=1, is_clonal=True)
 
     def _mutation(self, position):
         return Mutation.objects.create(

@@ -9,7 +9,7 @@ import tempfile
 from django.test import TestCase, override_settings
 
 from aledb_common.store import REFERENCE_FASTA, ensure_dir, experiment_reference_dir
-from aledb_experiment.models import Experiment, Population, TimePoint, Media
+from aledb_experiment.models import Experiment, Population
 from aledb_sample.models import (Mutation, MutationCall, Sample,
                               UncalledRegion)
 
@@ -24,17 +24,14 @@ REFERENCE = "ACGTACGTAC"
 class MatrixTestCase(TestCase):
 
     def setUp(self):
-        self.media = Media.objects.create()
         self.experiment = Experiment.objects.create()
         self.ale = Population.objects.create(experiment=self.experiment, name=1)
 
     # ---- helpers -------------------------------------------------------
 
     def _sample(self, flask_number, isolate_number=1, is_mixed=False):
-        flask, _ = TimePoint.objects.get_or_create(population=self.ale, media=self.media,
-                                               value=flask_number)
         return Sample.objects.create(
-            time_point=flask, name=isolate_number, is_clonal=not is_mixed)
+            population=self.ale, time_point=1, name=isolate_number, is_clonal=not is_mixed)
 
     def _mutation(self, position, new_seq="T", mutation_type="SNP", gene="geneA",
                   feature_length=None):
@@ -213,12 +210,10 @@ class MatrixTestCase(TestCase):
 class PhylipTestCase(TestCase):
 
     def setUp(self):
-        self.media = Media.objects.create()
         self.experiment = Experiment.objects.create()
         self.ale = Population.objects.create(experiment=self.experiment, name=1)
-        flask = TimePoint.objects.create(population=self.ale, media=self.media, value=1)
         self.sample = Sample.objects.create(
-            time_point=flask, name=1, is_clonal=True)
+            population=self.ale, time_point=1, name=1, is_clonal=True)
         mutation = Mutation.objects.create(
             experiment=self.experiment, mutation_type="SNP", position=3,
             sequence_change="T", gene="geneA", reseq_reference="SYN001",
