@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from aledb_common.store import REFERENCE_FASTA, ensure_dir, experiment_reference_dir
 from aledb_experiment.models import Experiment, Population, TimePoint, Media
 from aledb_seq.models import (Mutation, ObservedMutation, Sample,
-                              UncalledRegions)
+                              UncalledRegion)
 
 from aledb_phylogeny import genotypes, parsimony
 
@@ -102,7 +102,7 @@ class MatrixTestCase(TestCase):
         carrier = self._sample(1)
         uncovered = self._sample(2)
         self._observe(carrier, self._mutation(3))
-        UncalledRegions.objects.create(
+        UncalledRegion.objects.create(
             seq_id="SYN001", start="1", end="10", sample=uncovered)
         matrix = self._matrix()
         self.assertEqual([N], matrix["states"]["S2"],
@@ -114,7 +114,7 @@ class MatrixTestCase(TestCase):
         carrier = self._sample(1)
         covered = self._sample(2)
         self._observe(carrier, self._mutation(9))
-        UncalledRegions.objects.create(
+        UncalledRegion.objects.create(
             seq_id="SYN001", start="1", end="8", sample=covered)
         matrix = self._matrix()
         self.assertEqual([A], matrix["states"]["S2"])

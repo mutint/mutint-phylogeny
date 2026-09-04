@@ -39,7 +39,7 @@ from aledb_experiment.ancestor import exclude_ancestor_samples
 from aledb_experiment.ordering import sample_order
 from aledb_seq.util import observations_for_samples
 from aledb_seq.models import (Mutation, Sample,
-                              UncalledRegions)
+                              UncalledRegion)
 
 from aledb_phylogeny import parsimony
 from aledb_experiment import paths
@@ -105,7 +105,7 @@ def _missing_coverage(sample_ids):
     one the database would make.
     """
     regions = {}
-    rows = UncalledRegions.objects.filter(sample_id__in=sample_ids).values_list(
+    rows = UncalledRegion.objects.filter(sample_id__in=sample_ids).values_list(
         "sample_id", "seq_id", "start", "end")
     for sample_id, seq_id, start, end in rows:
         regions.setdefault(sample_id, []).append((seq_id, start, end))
