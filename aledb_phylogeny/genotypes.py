@@ -142,7 +142,7 @@ def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
     if ale_ids is not None:
         queryset = queryset.filter(**{paths.to_ale_label() + "__in": ale_ids})
     if not include_populations:
-        queryset = queryset.exclude(**{paths.to_isolate(field="is_population"): True})
+        queryset = queryset.exclude(**{paths.to_sample(field="is_population"): True})
 
     # The designated ancestor is never a tip. Beyond the general rule that it is excluded from
     # every analysis, leaving it in would be actively wrong *here*: its own mutations are
@@ -254,10 +254,8 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
         taxon = "S%d" % position
         taxa.append(taxon)
         labels[taxon] = sample.ale_flask_isolate_str
-        isolate = sample.tech_rep.isolate if sample.tech_rep else None
-        populations[taxon] = bool(isolate.is_population) if isolate else False
-        flask = isolate.flask if isolate else None
-        flasks[taxon] = flask.flask_number if flask else None
+        populations[taxon] = bool(sample.is_population)
+        flasks[taxon] = sample.flask.flask_number if sample.flask_id else None
         sample_states = []
         sample_chars = []
         sample_regions = regions.get(sample.id, [])
@@ -344,7 +342,7 @@ def display_names(matrix):
     """``{taxon: the name this sample is printed under}``.
 
     Newick forbids whitespace, parentheses, commas, colons, semicolons and quotes in a name,
-    and sample labels contain several of them -- ``A1 F500 I1 R1`` has spaces. Emitting a
+    and sample labels contain several of them -- ``A1 F500 I1-1`` has spaces. Emitting a
     label verbatim does not error; it produces a tree that *parses* with the name silently
     truncated at the first illegal character, which is how this was found.
 

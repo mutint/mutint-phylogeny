@@ -92,7 +92,10 @@ class ExampleDatasetTestCase(TestCase):
         self.assertEqual(6, sum(1 for value in statuses if not value))
 
         population = [name for name, entry in tree.taxon_key.items() if entry["population"]]
-        self.assertEqual(["A1_F500_I1_R1"], population)
+        # `I1-1`, not `I1_R1`: the replicate is part of the label now, and the hyphen
+        # survives Newick sanitising the same way `Ara-1` always has -- only the spaces
+        # become underscores.
+        self.assertEqual(["A1_F500_I1-1"], population)
 
     def test_excluding_populations_leaves_only_clones(self):
         tree = util.rebuild_phylogeny(self.experiment.id, include_populations=False)
@@ -156,7 +159,7 @@ class ExampleDatasetTestCase(TestCase):
 
 
     def test_sample_labels_are_made_newick_safe(self):
-        """Labels contain spaces ("A1 F500 I1 R1"); Newick forbids them.
+        """Labels contain spaces ("A1 F500 I1-1"); Newick forbids them.
 
         Emitting one verbatim does not raise -- it silently truncates the name at the first
         illegal character, so the tree parses and every tip is mis-named. Regression test.
@@ -295,10 +298,10 @@ class ExamplePageTestCase(TestCase):
         internal ones (n1, n2, ...) kept working -- and a 404 returns HTML, so the page
         reported the generic "Could not load this branch" rather than anything diagnostic.
         """
-        from aledb_experiment.models import Isolate
+        from aledb_seq.models import ResequencingExperiment
 
-        isolate = Isolate.objects.filter(
-            **{paths.to_experiment(root="isolate"): self.experiment}).order_by("id").first()
+        isolate = ResequencingExperiment.objects.filter(
+            **{paths.to_experiment(): self.experiment}).order_by("id").first()
         isolate.description = "Ara-1_500gen_762B"
         isolate.save()
 
