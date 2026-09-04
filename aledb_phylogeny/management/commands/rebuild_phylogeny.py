@@ -34,7 +34,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("experiment_id", nargs="?", type=int, default=None,
                             help="Experiment primary key; omit for all live experiments")
-        parser.add_argument("--exclude-populations", action="store_true",
+        parser.add_argument("--exclude-mixed", action="store_true",
                             help="leave population samples out of the tree")
         parser.add_argument("--ale", action="append", dest="ales", default=None,
                             metavar="LABEL",
@@ -56,7 +56,7 @@ class Command(BaseCommand):
             # result nobody can see.
             experiments = list(live(Experiment.objects.all()))
 
-        include_populations = not options.get("exclude_populations")
+        include_mixed = not options.get("exclude_mixed")
         named = options.get("ales")
         every = options.get("all_ales")
         if named and every:
@@ -85,7 +85,7 @@ class Command(BaseCommand):
                                   % (experiment.id, experiment.name))
                 continue
 
-            tree = rebuild_phylogeny(experiment.id, include_populations, chosen)
+            tree = rebuild_phylogeny(experiment.id, include_mixed, chosen)
             note = ""
             if tree.n_taxa < 3:
                 note = "  (fewer than 3 taxa -- no topology to infer)"

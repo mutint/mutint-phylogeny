@@ -136,7 +136,7 @@
     <div class="col-lg-12">
         <h3>Phylogeny</h3>
 
-        {% comment %} The reader's own question -- which lineages, and whether population
+        {% comment %} The reader's own question -- which lineages, and whether mixed
            samples are in -- and it is theirs: it lives in their session, so changing it
            changes nobody else's page. Not gated on write access for that reason. A tree is
            cached under the question it answers, so building one alters no shared row.
@@ -183,9 +183,9 @@
                     <button type="button" class="btn btn-default btn-sm" data-ales="none">Select none</button>
                 </div>
                 <label style="font-weight: normal; margin-left: 8px;">
-                    <input type="checkbox" id="phylo-populations" name="include_populations"
-                           value="1" {% if include_populations %}checked{% endif %}>
-                    Include population samples
+                    <input type="checkbox" id="phylo-mixed" name="include_mixed"
+                           value="1" {% if include_mixed %}checked{% endif %}>
+                    Include mixed samples
                 </label>
                 <button type="submit" id="phylo-build-button" class="btn btn-default btn-sm">
                     {% if tree %}Regenerate tree{% else %}Build tree{% endif %}
@@ -210,7 +210,7 @@
             var counter = document.getElementById("phylo-ale-count");
             var button = document.getElementById("phylo-build-button");
             var pending = document.getElementById("phylo-pending");
-            var populations = document.getElementById("phylo-populations");
+            var mixed = document.getElementById("phylo-mixed");
             var built = JSON.parse(document.getElementById("phylo-built").textContent);
             var rows = Array.prototype.slice.call(list.querySelectorAll("li[data-ale]"));
 
@@ -252,7 +252,7 @@
                    several clicks out of date with no visible sign. */
                 var stale = !built
                     || !same(picked, built.ales)
-                    || populations.checked !== built.pops;
+                    || mixed.checked !== built.pops;
                 button.classList.toggle("btn-primary", stale && picked.length > 0);
                 button.classList.toggle("btn-default", !(stale && picked.length > 0));
 
@@ -294,7 +294,7 @@
                     });
                 });
 
-            populations.addEventListener("change", refresh);
+            mixed.addEventListener("change", refresh);
 
             refresh();
         })();
@@ -314,8 +314,8 @@
                 <span><b>{{ tree.n_taxa }}</b> samples</span>
                 <span><b>{{ tree.n_sites }}</b> mutation sites</span>
                 <span><b>{{ tree.parsimony_score }}</b> steps</span>
-                {% if not tree.include_populations %}
-                    <span>population samples excluded</span>
+                {% if not tree.include_mixed %}
+                    <span>mixed samples excluded</span>
                 {% endif %}
                 {% comment %} Filled in by the page: what it should say depends on the colour
                    scheme chosen and on the values actually present. {% endcomment %}
@@ -341,7 +341,7 @@
                             </label>
                             <select id="phylo-color" class="input-sm"
                                     title="What the square at each tip is colored by">
-                                <option value="status">Color: clone / population</option>
+                                <option value="status">Color: clone / mixed</option>
                                 <option value="time">Color: time point</option>
                                 <option value="none">Color: none</option>
                             </select>
@@ -432,7 +432,7 @@
                 var NODE_RADIUS = 4;                 // internal-node circle radius
                 var NODE_GREY = "#8a8a8a";           // and the colour they are drawn in
                 var TIP_CLONE = "#4682b4";           // steelblue, phylotree's own node fill
-                var TIP_POPULATION = "#d95f02";      // orange: distinct from the blue for the
+                var TIP_MIXED = "#d95f02";           // orange: distinct from the blue for the
                                                      // commonest colour blindness as well
                 // The same grey the internal-node circles are drawn in, so an uncoloured
                 // tree reads as one set of symbols rather than two. Not the clone blue: "none"
@@ -480,7 +480,7 @@
                     if (!entry) { return TIP_PLAIN; }
                     var scheme = colorSelect.value;
                     if (scheme === "status") {
-                        return entry.population ? TIP_POPULATION : TIP_CLONE;
+                        return entry.mixed ? TIP_MIXED : TIP_CLONE;
                     }
                     if (scheme === "time") { return timeColor(entry.flask, axis); }
                     return TIP_PLAIN;
@@ -498,13 +498,13 @@
 
                     if (scheme === "status") {
                         /* Only worth two swatches when both kinds are on the tree: with
-                           populations excluded every square is a clone, and the legend would
+                           mixed samples excluded every square is a clone, and the legend would
                            be explaining a distinction that is not there. */
-                        var hasPopulation = Object.keys(taxa).some(function (name) {
-                            return taxa[name].population;
+                        var hasMixed = Object.keys(taxa).some(function (name) {
+                            return taxa[name].mixed;
                         });
                         legendBox.innerHTML = swatch(TIP_CLONE, "clone")
-                            + (hasPopulation ? swatch(TIP_POPULATION, "population") : "");
+                            + (hasMixed ? swatch(TIP_MIXED, "mixed") : "");
                         return;
                     }
 
@@ -815,7 +815,7 @@
                         "left-right-spacing": "fixed-step",
                         "top-bottom-spacing": "fixed-step",
                         /* A square at every tip, coloured by whether the sample was
-                           sequenced as a population or a clone. phylotree draws nothing at
+                           sequenced as a mixed sample or a clone. phylotree draws nothing at
                            its tips -- the circles belong to internal nodes -- so this adds a
                            shape rather than recolouring one, and the difference in shape is
                            what keeps a tip from reading as an internal node.

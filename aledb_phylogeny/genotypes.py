@@ -120,7 +120,7 @@ def _is_uncovered(regions, seq_id, position):
     return False
 
 
-def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
+def get_samples(ale_experiment_id, include_mixed=True, ale_ids=None):
     """Ordered ``Sample`` rows that become tips.
 
     ``ale_ids`` narrows to those ALE labels; ``None`` means every ALE the experiment has, which
@@ -141,8 +141,8 @@ def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
     ).order_by(*sample_order())
     if ale_ids is not None:
         queryset = queryset.filter(**{paths.to_population_label() + "__in": ale_ids})
-    if not include_populations:
-        queryset = queryset.exclude(**{paths.to_sample(field="is_population"): True})
+    if not include_mixed:
+        queryset = queryset.exclude(**paths.mixed_filter())
 
     # The designated ancestor is never a tip. Beyond the general rule that it is excluded from
     # every analysis, leaving it in would be actively wrong *here*: its own mutations are
@@ -153,7 +153,7 @@ def get_samples(ale_experiment_id, include_populations=True, ale_ids=None):
     return list(queryset)
 
 
-def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
+def build_matrix(ale_experiment_id, include_mixed=True, ale_ids=None):
     """Return the character matrix for one experiment, or for some of its ALEs.
 
     ``{'taxa': [...], 'labels': {...}, 'states': {taxon: [0|1|None, ...]},
@@ -163,7 +163,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
     nucleotide rendering used for the downloadable PHYLIP file. ``columns`` carries each
     column's representative ``Mutation`` ids, in column order.
     """
-    samples = get_samples(ale_experiment_id, include_populations, ale_ids)
+    samples = get_samples(ale_experiment_id, include_mixed, ale_ids)
     reseq_ids = [sample.id for sample in samples]
 
     # Only mutations actually observed in an included sample become columns. gdtools builds
@@ -238,7 +238,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
     # the include/exclude toggle filters on -- so the tree can mark its tips without another
     # trip to the database. The ancestor is synthetic and neither, but it is pruned before
     # anything is drawn, so it never needs an answer.
-    populations = {ANCESTOR_TAXON: None}
+    mixed = {ANCESTOR_TAXON: None}
     # The time point value is ALEdb's time axis -- see the fixation plugin, which reads it the same
     # way -- and it is the only thing that is. Isolate number was carried here for a while as
     # a stand-in on experiments where every sample lands in flask 1, but an isolate is which
@@ -254,7 +254,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
         taxon = "S%d" % position
         taxa.append(taxon)
         labels[taxon] = sample.ale_flask_isolate_str
-        populations[taxon] = bool(sample.is_population)
+        mixed[taxon] = bool(sample.is_mixed)
         flasks[taxon] = sample.time_point.value if sample.time_point_id else None
         sample_states = []
         sample_chars = []
@@ -268,7 +268,7 @@ def build_matrix(ale_experiment_id, include_populations=True, ale_ids=None):
         chars[taxon] = "".join(sample_chars)
 
     return {"taxa": taxa, "labels": labels, "states": states,
-            "chars": chars, "columns": columns, "populations": populations,
+            "chars": chars, "columns": columns, "mixed": mixed,
             "flasks": flasks,
             "sample_ids": {("S%d" % i): s.id for i, s in enumerate(samples, start=1)}}
 

@@ -21,9 +21,9 @@ logger = logging.getLogger(__name__)
 MAX_TREES_PER_EXPERIMENT = 8
 
 
-def build_tree(ale_experiment_id, include_populations=True, ale_ids=None):
+def build_tree(ale_experiment_id, include_mixed=True, ale_ids=None):
     """Infer the tree and return everything needed to store it, without touching the DB."""
-    matrix = genotypes.build_matrix(ale_experiment_id, include_populations, ale_ids)
+    matrix = genotypes.build_matrix(ale_experiment_id, include_mixed, ale_ids)
     taxa = matrix["taxa"]
     nsites = len(matrix["columns"])
 
@@ -89,7 +89,7 @@ def build_tree(ale_experiment_id, include_populations=True, ale_ids=None):
             display[taxon]: {"reseq_id": matrix["sample_ids"].get(taxon),
                              "label": matrix["labels"][taxon],
                              "taxon": taxon,
-                             "population": matrix["populations"].get(taxon, False),
+                             "mixed": matrix["mixed"].get(taxon, False),
                              "flask": matrix["flasks"].get(taxon)}
             for taxon in taxa if taxon != genotypes.ANCESTOR_TAXON
         },
@@ -98,7 +98,7 @@ def build_tree(ale_experiment_id, include_populations=True, ale_ids=None):
     }
 
 
-def rebuild_phylogeny(ale_experiment_id, include_populations=True, ale_ids=None):
+def rebuild_phylogeny(ale_experiment_id, include_mixed=True, ale_ids=None):
     """Recompute and cache the tree for one selection. Returns the row.
 
     ``ale_ids=None`` means every ALE the experiment has -- what this function meant before the
@@ -124,14 +124,14 @@ def rebuild_phylogeny(ale_experiment_id, include_populations=True, ale_ids=None)
     if ale_ids is None:
         ale_ids = [entry["label"] for entry in selection.available_ales(ale_experiment_id)]
 
-    built = build_tree(ale_experiment_id, include_populations, ale_ids)
-    key = selection.selection_key(ale_ids, include_populations)
+    built = build_tree(ale_experiment_id, include_mixed, ale_ids)
+    key = selection.selection_key(ale_ids, include_mixed)
 
     PhylogeneticTree.objects.filter(experiment=experiment, selection_key=key).delete()
     tree = PhylogeneticTree.objects.create(
         experiment=experiment,
         ale_ids=list(ale_ids),
-        include_populations=include_populations,
+        include_mixed=include_mixed,
         selection_key=key,
         newick=built["newick"],
         parsimony_score=built["parsimony_score"],
@@ -198,7 +198,7 @@ def ensure_current(ale_experiment_id):
     ensure_fresh(REBUILD_NAME, ale_experiment_id)
 
 
-def get_tree(ale_experiment_id, ale_ids, include_populations):
+def get_tree(ale_experiment_id, ale_ids, include_mixed):
     """The cached tree for exactly this question, or None.
 
     Deliberately does not build on demand: a tree is inferred when somebody asks for one, and a
@@ -207,7 +207,7 @@ def get_tree(ale_experiment_id, ale_ids, include_populations):
     """
     return PhylogeneticTree.objects.filter(
         experiment_id=ale_experiment_id,
-        selection_key=selection.selection_key(ale_ids, include_populations)).first()
+        selection_key=selection.selection_key(ale_ids, include_mixed)).first()
 
 
 def branch_mutation_queryset(tree, node):

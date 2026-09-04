@@ -62,7 +62,7 @@ class TreeCacheTestCase(TestCase):
         flask, _ = TimePoint.objects.get_or_create(population=ale, media=self.media,
                                                value=flask_number)
         return Sample.objects.create(
-            time_point=flask, name=1, is_population=False)
+            time_point=flask, name=1, is_clonal=True)
 
     def _mutation(self, position):
         return Mutation.objects.create(
@@ -80,7 +80,7 @@ class TreeCacheTestCase(TestCase):
     def _post(self, ale_ids, populations=True):
         data = {"ale_ids": ale_ids}
         if populations:
-            data["include_populations"] = "1"
+            data["include_mixed"] = "1"
         return self.client.post(
             "%s?ale_experiment_id=%s" % (PAGE, self.experiment.id), data)
 
@@ -140,7 +140,7 @@ class TreeCacheTestCase(TestCase):
         self.assertIsNotNone(util.get_tree(self.experiment.id, ["1"], True))
 
     def test_the_populations_answer_is_part_of_the_question(self):
-        util.rebuild_phylogeny(self.experiment.id, include_populations=False)
+        util.rebuild_phylogeny(self.experiment.id, include_mixed=False)
 
         self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, True))
         self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, False))
@@ -228,7 +228,7 @@ class TreeCacheTestCase(TestCase):
 
         response = self.client.post(
             "%s?ale_experiment_id=%s" % (PAGE, self.experiment.id),
-            {"ale_ids": ["1"], "include_populations": "1",
+            {"ale_ids": ["1"], "include_mixed": "1",
              "displayed_key": tree.selection_key})
 
         self.assertEqual(302, response.status_code)

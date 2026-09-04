@@ -50,7 +50,7 @@ class PhylogenyAncestorTestCase(TestCase):
         flask, _ = TimePoint.objects.get_or_create(population=self.ale, media=self.media,
                                                value=flask_number)
         return Sample.objects.create(
-            time_point=flask, name="1", is_population=False)
+            time_point=flask, name="1", is_clonal=True)
 
     def make_mutation(self, position, new_seq):
         return Mutation.objects.create(

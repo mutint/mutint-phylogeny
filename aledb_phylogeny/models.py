@@ -37,9 +37,9 @@ class PhylogeneticTree(models.Model):
 
     #: `Population.name` labels, sorted the way `selection.available_ales` orders them.
     ale_ids = models.JSONField(default=list)
-    include_populations = models.BooleanField(default=True)
+    include_mixed = models.BooleanField(default=True)
 
-    #: sha256 hex of the canonical JSON of `(ale_ids, include_populations)` -- see
+    #: sha256 hex of the canonical JSON of `(ale_ids, include_mixed)` -- see
     #: `aledb_phylogeny.selection.selection_key`. A hash rather than the labels themselves
     #: because an ALE label is free text up to 100 characters and an experiment may have many,
     #: so the labels joined do not fit an index any database will promise to keep unique.

@@ -30,11 +30,11 @@ class MatrixTestCase(TestCase):
 
     # ---- helpers -------------------------------------------------------
 
-    def _sample(self, flask_number, isolate_number=1, is_population=False):
+    def _sample(self, flask_number, isolate_number=1, is_mixed=False):
         flask, _ = TimePoint.objects.get_or_create(population=self.ale, media=self.media,
                                                value=flask_number)
         return Sample.objects.create(
-            time_point=flask, name=isolate_number, is_population=is_population)
+            time_point=flask, name=isolate_number, is_clonal=not is_mixed)
 
     def _mutation(self, position, new_seq="T", mutation_type="SNP", gene="geneA",
                   feature_length=None):
@@ -181,25 +181,25 @@ class MatrixTestCase(TestCase):
 
     def test_population_samples_can_be_excluded(self):
         clone = self._sample(1)
-        population = self._sample(2, is_population=True)
+        population = self._sample(2, is_mixed=True)
         shared = self._mutation(3)
         self._observe(clone, shared)
         self._observe(population, shared)
 
         self.assertEqual(3, len(self._matrix()["taxa"]))               # ancestor + 2
-        excluded = self._matrix(include_populations=False)
+        excluded = self._matrix(include_mixed=False)
         self.assertEqual(2, len(excluded["taxa"]))                     # ancestor + 1
 
     def test_excluding_a_sample_drops_the_columns_only_it_carried(self):
         """gdtools merges only the .gd files it is given, so a dropped sample takes its
         private mutations with it rather than leaving a constant column behind."""
         clone = self._sample(1)
-        population = self._sample(2, is_population=True)
+        population = self._sample(2, is_mixed=True)
         self._observe(clone, self._mutation(3))
         self._observe(population, self._mutation(5))
 
         self.assertEqual(2, len(self._matrix()["columns"]))
-        self.assertEqual(1, len(self._matrix(include_populations=False)["columns"]))
+        self.assertEqual(1, len(self._matrix(include_mixed=False)["columns"]))
 
     def test_taxa_are_newick_safe_placeholders(self):
         self._observe(self._sample(1), self._mutation(3))
@@ -218,7 +218,7 @@ class PhylipTestCase(TestCase):
         self.ale = Population.objects.create(experiment=self.experiment, name=1)
         flask = TimePoint.objects.create(population=self.ale, media=self.media, value=1)
         self.sample = Sample.objects.create(
-            time_point=flask, name=1, is_population=False)
+            time_point=flask, name=1, is_clonal=True)
         mutation = Mutation.objects.create(
             experiment=self.experiment, mutation_type="SNP", position=3,
             sequence_change="T", gene="geneA", reseq_reference="SYN001",

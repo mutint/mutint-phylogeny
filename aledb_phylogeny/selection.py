@@ -49,7 +49,7 @@ SESSION_KEY = "aledb_phylogeny_selection"
 MAX_REMEMBERED_EXPERIMENTS = 20
 
 
-def selection_key(ale_ids, include_populations):
+def selection_key(ale_ids, include_mixed):
     """The canonical identity of the question a tree answers.
 
     Plain `sorted()`, not the natural order `available_ales` presents in: this only has to be
@@ -61,7 +61,7 @@ def selection_key(ale_ids, include_populations):
     wrong costs a rebuild and nothing else -- a row whose key no longer matches is simply never
     found again, which is the whole advantage of the table being a cache.
     """
-    canonical = json.dumps([sorted(str(ale) for ale in ale_ids), bool(include_populations)],
+    canonical = json.dumps([sorted(str(ale) for ale in ale_ids), bool(include_mixed)],
                            separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -97,7 +97,7 @@ def default_ale_ids(available):
 
 
 def get_selection(request, ale_experiment_id, available):
-    """`(ale_ids, include_populations)` for this reader on this experiment.
+    """`(ale_ids, include_mixed)` for this reader on this experiment.
 
     Stored labels are **intersected with what still exists**, and an empty intersection falls
     back to the default. An ALE can be renamed or deleted under a session that outlives it, and
@@ -111,13 +111,13 @@ def get_selection(request, ale_experiment_id, available):
     return chosen, bool(stored.get("pops", True))
 
 
-def set_selection(request, ale_experiment_id, ale_ids, include_populations):
+def set_selection(request, ale_experiment_id, ale_ids, include_mixed):
     """Remember this reader's choice. Rebuilds the whole top-level dict -- see the traps above."""
     everything = dict(request.session.get(SESSION_KEY) or {})
     key = str(ale_experiment_id)
     everything.pop(key, None)                       # re-inserted last, so it is the newest
     everything[key] = {"ales": [str(ale) for ale in ale_ids],
-                       "pops": bool(include_populations)}
+                       "pops": bool(include_mixed)}
     while len(everything) > MAX_REMEMBERED_EXPERIMENTS:
         everything.pop(next(iter(everything)))
     request.session[SESSION_KEY] = everything

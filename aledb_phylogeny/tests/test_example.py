@@ -78,28 +78,30 @@ class ExampleDatasetTestCase(TestCase):
             self.assertEqual(1, len(ids),
                              "branch %s carries %d mutations, expected 1" % (name, len(ids)))
 
-    def test_tips_carry_their_population_status(self):
+    def test_tips_carry_whether_they_are_mixed(self):
         """The tips are drawn as squares coloured by this, so it has to reach the tree.
 
-        The dataset has exactly one population sample -- ALE 1's flask 500, marked with -p in
-        its .gd COMMAND line -- and six clonal ones.
+        The dataset has exactly one mixed sample -- population 1's time point 500, marked
+        with -p in its .gd COMMAND line -- and six clonal ones. Both counts are asserted,
+        because the flag behind this was inverted and a test that checked one side would
+        pass under a re-inversion.
         """
         tree = util.rebuild_phylogeny(self.experiment.id)
-        statuses = [entry["population"] for entry in tree.taxon_key.values()]
+        statuses = [entry["mixed"] for entry in tree.taxon_key.values()]
         self.assertEqual(7, len(statuses), "every tip is answered")
         self.assertEqual(1, sum(1 for value in statuses if value),
-                         "one population sample in this dataset")
+                         "one mixed sample in this dataset")
         self.assertEqual(6, sum(1 for value in statuses if not value))
 
-        population = [name for name, entry in tree.taxon_key.items() if entry["population"]]
+        population = [name for name, entry in tree.taxon_key.items() if entry["mixed"]]
         # `I1-1`, not `I1_R1`: the replicate is part of the label now, and the hyphen
         # survives Newick sanitising the same way `Ara-1` always has -- only the spaces
         # become underscores.
         self.assertEqual(["A1_F500_I1-1"], population)
 
-    def test_excluding_populations_leaves_only_clones(self):
-        tree = util.rebuild_phylogeny(self.experiment.id, include_populations=False)
-        self.assertFalse(any(entry["population"] for entry in tree.taxon_key.values()))
+    def test_excluding_mixed_samples_leaves_only_clones(self):
+        tree = util.rebuild_phylogeny(self.experiment.id, include_mixed=False)
+        self.assertFalse(any(entry["mixed"] for entry in tree.taxon_key.values()))
 
     def test_the_ancestor_is_not_shown(self):
         """It roots the tree and is then pruned: it is a synthetic all-ancestral row standing
@@ -140,11 +142,11 @@ class ExampleDatasetTestCase(TestCase):
         self.assertEqual(12, sum(len(ids) for ids in built["branch_mutations"].values()),
                          "all 12 steps stay on named branches after the prune")
 
-    def test_excluding_populations_drops_the_sample_and_its_private_column(self):
-        tree = util.rebuild_phylogeny(self.experiment.id, include_populations=False)
+    def test_excluding_mixed_samples_drops_the_sample_and_its_private_column(self):
+        tree = util.rebuild_phylogeny(self.experiment.id, include_mixed=False)
         self.assertEqual(6, tree.n_taxa, "the six clonal samples")
         self.assertEqual(12, tree.n_sites,
-                         "the polymorphic mutation was carried only by the population sample")
+                         "the polymorphic mutation was carried only by the mixed sample")
         self.assertEqual(12, tree.parsimony_score)
 
     def test_newick_is_parseable_and_carries_only_real_samples(self):
@@ -207,7 +209,7 @@ class ExamplePageTestCase(TestCase):
                   for entry in selection.available_ales(self.experiment.id)]
         response = self.client.post(
             "/phylogeny/?ale_experiment_id=%s" % self.experiment.id,
-            {"ale_ids": labels, "include_populations": "1"})
+            {"ale_ids": labels, "include_mixed": "1"})
         self.assertEqual(302, response.status_code)
         return util.get_tree(self.experiment.id, labels, True)
 
@@ -232,7 +234,7 @@ class ExamplePageTestCase(TestCase):
         it has to say so rather than silently building a one-taxon tree."""
         response = self.client.post(
             "/phylogeny/?ale_experiment_id=%s" % self.experiment.id,
-            {"include_populations": "1"})
+            {"include_mixed": "1"})
         self.assertEqual(200, response.status_code)
         self.assertIn(b"Select at least one ALE", response.content)
         self.assertEqual(0, PhylogeneticTree.objects.count())
@@ -393,7 +395,7 @@ class RebuildCommandTestCase(TestCase):
     def test_command_honours_exclude_populations(self):
         out = StringIO()
         call_command("rebuild_phylogeny", self.experiment.id, all_ales=True,
-                     exclude_populations=True, stdout=out)
+                     exclude_mixed=True, stdout=out)
         self.assertIn("6 taxa, 12 sites, 12 steps", out.getvalue())
 
     def test_unknown_experiment_is_a_command_error(self):
