@@ -273,11 +273,11 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
 
 
 def _new_seq(mutation):
-    """The derived allele for a SNP, preferring the verbatim gd_data."""
+    """The derived allele for a SNP, preferring the verbatim GenomeDiff record."""
     if mutation.mutation_type != "SNP":
         return ""
-    if mutation.gd_data:
-        value = mutation.gd_data.get("new_seq")
+    if mutation.genome_diff:
+        value = mutation.genome_diff.get("new_seq")
         if value:
             return str(value)[:1].upper()
     return (mutation.sequence_change or "")[:1].upper()

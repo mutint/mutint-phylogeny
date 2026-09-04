@@ -64,7 +64,7 @@ class TreeCacheTestCase(TestCase):
         return Mutation.objects.create(
             experiment=self.experiment, mutation_type="SNP", start_position=position,
             sequence_change="T", gene="geneA", seq_id="SYN001",
-            gd_data={"new_seq": "T"})
+            extended_fields=Mutation.genome_diff_container({"new_seq": "T"}))
 
     def _observe(self, sample, mutation):
         return MutationCall.objects.create(sample=sample,
