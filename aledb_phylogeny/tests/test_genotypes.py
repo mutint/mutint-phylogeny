@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 
 from aledb_common.store import REFERENCE_FASTA, ensure_dir, experiment_reference_dir
 from aledb_experiment.models import Experiment, Population, TimePoint, Media
-from aledb_seq.models import (Mutation, MutationCall, Sample,
+from aledb_sample.models import (Mutation, MutationCall, Sample,
                               UncalledRegion)
 
 from aledb_phylogeny import genotypes, parsimony

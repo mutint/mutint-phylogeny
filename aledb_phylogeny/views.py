@@ -5,12 +5,12 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.template import loader
 
-import aledb_seq.views.common
+import aledb_sample.views.common
 from aledb_common.logger import join_extras, user_extra
 from aledb_common.util import get_user_context
 from aledb_experiment.models import Experiment
-from aledb_seq.breseq_report import build_rows
-from aledb_seq.models import MutationCall
+from aledb_sample.breseq_report import build_rows
+from aledb_sample.models import MutationCall
 
 from aledb_phylogeny import genotypes, selection, util
 
@@ -31,9 +31,9 @@ def phylogeny(request):
     """The tree page. POST applies an ALE selection and builds; GET renders what is cached."""
     context = get_user_context(request.user)
     try:
-        experiment = aledb_seq.views.common.get_experiment(request)
+        experiment = aledb_sample.views.common.get_experiment(request)
     except Experiment.DoesNotExist:
-        return aledb_seq.views.common.no_experiment_selected(
+        return aledb_sample.views.common.no_experiment_selected(
             request, context, logger, "phylogeny")
 
     experiment_id = experiment.id
@@ -138,7 +138,7 @@ def branch(request, nodes):
     carry the same character under homoplasy, and a column resolves to `Mutation` ids.
     """
     try:
-        experiment = aledb_seq.views.common.get_experiment(request)
+        experiment = aledb_sample.views.common.get_experiment(request)
     except Experiment.DoesNotExist:
         return JsonResponse({"error": "no experiment selected"}, status=400)
 
@@ -193,7 +193,7 @@ def branch(request, nodes):
 def download(request, what):
     """The artifacts ``gdtools PHYLOGENY`` writes, for reproducing the run outside ALEdb."""
     try:
-        experiment = aledb_seq.views.common.get_experiment(request)
+        experiment = aledb_sample.views.common.get_experiment(request)
     except Experiment.DoesNotExist:
         return HttpResponse("Select an experiment first.", status=400,
                             content_type="text/plain")

@@ -37,8 +37,8 @@ from aledb_common.store import REFERENCE_FASTA, experiment_reference_path
 from aledb_import.reference import parse_fasta
 from aledb_experiment.ancestor import exclude_ancestor_samples
 from aledb_experiment.ordering import sample_order
-from aledb_seq.util import calls_for_samples
-from aledb_seq.models import (Mutation, Sample,
+from aledb_sample.util import calls_for_samples
+from aledb_sample.models import (Mutation, Sample,
                               UncalledRegion)
 
 from aledb_phylogeny import parsimony
@@ -126,7 +126,7 @@ def get_samples(experiment_id, include_mixed=True, ale_ids=None):
     is what every caller meant before the page grew a menu and is what keeps the exported
     alignment and the command line unchanged when nobody asks for a subset.
 
-    Ordering matches ``aledb_seq.util.get_ordered_reseq_queryset`` -- ALE, then flask, then
+    Ordering matches ``aledb_sample.util.get_ordered_reseq_queryset`` -- ALE, then flask, then
     isolate, then technical replicate -- so the alignment is stable between runs. Through
     the same helper, not a copy of the field names: the ALE and the isolate are text
     columns, so ordering them numerically takes `aledb_experiment.ordering.sample_order`,

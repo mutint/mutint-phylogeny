@@ -19,7 +19,7 @@ from django.test import TestCase
 
 from aledb_common.rebuild_registry import is_stale, request_rebuild, run_rebuilds
 from aledb_experiment.models import Experiment, Population, TimePoint, Media
-from aledb_seq.models import Mutation, MutationCall, Sample
+from aledb_sample.models import Mutation, MutationCall, Sample
 
 from aledb_phylogeny import selection, util
 from aledb_phylogeny.models import PhylogeneticTree

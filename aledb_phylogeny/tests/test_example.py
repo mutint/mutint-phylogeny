@@ -242,7 +242,7 @@ class ExamplePageTestCase(TestCase):
         self.assertEqual(0, PhylogeneticTree.objects.count())
 
     def test_branch_endpoint_lists_the_mutations_on_a_branch(self):
-        from aledb_seq.models import Mutation
+        from aledb_sample.models import Mutation
 
         tree = self._build_all()
         # Sorted, and the expected gene read back from the node that gets picked rather than
@@ -302,7 +302,7 @@ class ExamplePageTestCase(TestCase):
         internal ones (n1, n2, ...) kept working -- and a 404 returns HTML, so the page
         reported the generic "Could not load this branch" rather than anything diagnostic.
         """
-        from aledb_seq.models import Sample
+        from aledb_sample.models import Sample
 
         isolate = Sample.objects.filter(
             **{paths.to_experiment(): self.experiment}).order_by("id").first()

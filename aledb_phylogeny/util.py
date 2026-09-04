@@ -214,7 +214,7 @@ def branch_mutation_queryset(tree, node):
     """The Mutation rows on the branch leading to ``node``."""
     from django.db.models import F
 
-    from aledb_seq.models import Mutation
+    from aledb_sample.models import Mutation
 
     ids = (tree.branch_mutations or {}).get(node, [])
     if not ids:
