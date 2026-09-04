@@ -27,6 +27,7 @@ Two alleles at one position stay independent characters, so the search does not 
 mutually exclusive and may place them on different branches. breseq behaves the same way.
 """
 
+import re
 import logging
 import os
 
@@ -253,7 +254,7 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
     for position, sample in enumerate(samples, start=1):
         taxon = "S%d" % position
         taxa.append(taxon)
-        labels[taxon] = sample.ale_flask_isolate_str
+        labels[taxon] = sample.label
         mixed[taxon] = bool(sample.is_mixed)
         flasks[taxon] = sample.time_point.value if sample.time_point_id else None
         sample_states = []
@@ -335,19 +336,33 @@ def to_mutation_key(matrix):
     return "".join("%s\n" % column["key"] for column in matrix["columns"])
 
 
-_NEWICK_UNSAFE = set(" \t()[]{},:;'\"")
+#: `/` is legal in Newick and is here anyway: a taxon's display name is also a *URL path
+#: segment* (`/phylogeny/branch/<nodes>`, matched `[^/]+`), so a slash in it addresses
+#: nothing. The coordinate separator contains one, which would have made every terminal
+#: branch on every experiment unreachable -- the same failure this file's
+#: `test_terminal_branch_with_a_hyphenated_label_resolves` records from the last time that
+#: pattern was too strict.
+_NEWICK_UNSAFE = set(" \t()[]{},:;'\"/")
 
 
 def display_names(matrix):
     """``{taxon: the name this sample is printed under}``.
 
     Newick forbids whitespace, parentheses, commas, colons, semicolons and quotes in a name,
-    and sample labels contain several of them -- ``A1 F500 I1-1`` has spaces. Emitting a
-    label verbatim does not error; it produces a tree that *parses* with the name silently
-    truncated at the first illegal character, which is how this was found.
+    and sample labels contain several of them -- ``Ara-1 / 500 / 763A`` has three spaces.
+    Emitting a label verbatim does not error; it produces a tree that *parses* with the name
+    silently truncated at the first illegal character, which is how this was found.
 
-    So labels are sanitized, and any collision falls back to the ``S1``/``S2`` placeholder,
-    which is unique by construction. Two isolates really can share a description.
+    **Runs of underscore collapse to one**, and that is what keeps this readable rather than
+    tidy. The coordinate separator is ` / ` -- three unsafe characters in a row -- so a
+    character-by-character substitution alone would print ``Ara-1___30000___763A``.
+    Collapsing gives ``Ara-1_30000_763A``, and means the tip label does not change shape
+    again the next time the separator does. It also covers a hand-typed description with two
+    spaces in it.
+
+    Labels are sanitized rather than rejected, and any collision falls back to the
+    ``S1``/``S2`` placeholder, which is unique by construction. Two samples really can share
+    a description.
 
     Lives here rather than beside the tree because the FASTA alignment writes the same names:
     a header that matches its tip is what lets the two files be read together.
@@ -357,7 +372,8 @@ def display_names(matrix):
     for taxon in matrix["taxa"]:
         label = matrix["labels"].get(taxon, taxon)
         cleaned = "".join("_" if character in _NEWICK_UNSAFE else character
-                          for character in label).strip("_")
+                          for character in label)
+        cleaned = re.sub(r"_+", "_", cleaned).strip("_")
         if not cleaned or cleaned in taken:
             cleaned = taxon
         taken.add(cleaned)

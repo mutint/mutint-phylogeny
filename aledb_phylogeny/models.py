@@ -53,7 +53,7 @@ class PhylogeneticTree(models.Model):
     n_sites = models.IntegerField(default=0)
     built = models.DateTimeField(auto_now=True)
 
-    # "S3" -> {"sample_id": 41, "label": "A1 F1500 I1-1"}. Taxon ids are placeholders because
+    # "S3" -> {"sample_id": 41, "label": "1 / 1500 / 1-1"}. Taxon ids are placeholders because
     # Newick forbids , ( ) : ; ' in a name -- breseq solves this the same way, renaming each
     # sample _1_, _2_ before writing and substituting back afterwards.
     taxon_key = models.JSONField(default=dict)

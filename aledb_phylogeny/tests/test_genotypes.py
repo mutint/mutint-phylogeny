@@ -269,3 +269,41 @@ class PhylipTestCase(TestCase):
         lines = genotypes.to_mutation_key(matrix).splitlines()
         self.assertEqual(len(matrix["columns"]), len(lines))
         self.assertTrue(lines[0].endswith("_SNP_3"), lines[0])
+
+
+class DisplayNameSanitisingTestCase(TestCase):
+    """What a sample's label becomes when it is printed as a Newick tip.
+
+    Two separate constraints meet on this string, and only one of them is Newick's.
+    """
+
+    def names(self, *labels):
+        matrix = {"taxa": ["S%d" % index for index, _ in enumerate(labels, 1)],
+                  "labels": {"S%d" % index: label
+                             for index, label in enumerate(labels, 1)}}
+        return list(genotypes.display_names(matrix).values())
+
+    def test_the_coordinate_separator_collapses_to_one_underscore(self):
+        """` / ` is three unsafe characters in a row. Substituting each would print
+        `Ara-1___30000___763A`; the collapse is what keeps the tip readable."""
+        self.assertEqual(["Ara-1_30000_763A"], self.names("Ara-1 / 30000 / 763A"))
+
+    def test_the_slash_goes_even_though_newick_allows_it(self):
+        """**Not a Newick rule.** A taxon's display name is also the path segment of
+        `/phylogeny/branch/<nodes>`, which matches `[^/]+` -- so a slash in it addresses
+        nothing, and every terminal branch on every experiment would 404."""
+        self.assertNotIn("/", self.names("Ara-1 / 30000 / 763A")[0])
+
+    def test_a_hyphen_survives(self):
+        """`Ara-1` and `1-2` are real values, not separators."""
+        self.assertEqual(["Ara-1_500_1-2"], self.names("Ara-1 / 500 / 1-2"))
+
+    def test_a_filename_label_is_left_alone(self):
+        """A sample imported from a name that says something keeps it verbatim; nothing in
+        `Ara-1_500gen_762B` is unsafe."""
+        self.assertEqual(["Ara-1_500gen_762B"], self.names("Ara-1_500gen_762B"))
+
+    def test_two_samples_that_sanitise_alike_fall_back_to_the_placeholder(self):
+        """Two samples really can share a description, and a Newick file with two identical
+        tip names is not readable as either."""
+        self.assertEqual(["a_b", "S2"], self.names("a / b", "a ( b"))
