@@ -242,8 +242,8 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
     # way -- and it is the only thing that is. Isolate number was carried here for a while as
     # a stand-in on experiments where every sample lands in flask 1, but an isolate is which
     # isolate came from a flask, not when it was taken: on an auto-numbered import it is
-    # nothing but the order the files arrived in. Colouring by it drew a convincing ramp that
-    # meant nothing. An experiment with one flask has one time point, and one colour is the
+    # nothing but the order the files arrived in. Coloring by it drew a convincing ramp that
+    # meant nothing. An experiment with one flask has one time point, and one color is the
     # truthful answer.
     flasks = {ANCESTOR_TAXON: None}
     states = {ANCESTOR_TAXON: [parsimony.ANCESTRAL] * nsites}
@@ -311,7 +311,7 @@ def _encode(column, frequency, regions, reference):
     # so a breseq value of 0.99997 was rounded up to 1.0000 by the column and arrived here as
     # *derived*. It is a float now and arrives as 0.99997, which is ambiguous.
     #
-    # That is the reading to keep: a call that is not 1 is not fixed, and the old behaviour
+    # That is the reading to keep: a call that is not 1 is not fixed, and the old behavior
     # was an accident of a column width rather than a decision about what this page means by
     # fixed. Trees over polymorphism-mode data can therefore differ from what they were.
     # Do not add a tolerance here to make them match again -- decide it deliberately, and say
@@ -394,7 +394,7 @@ def to_fasta(matrix):
 
     PHYLIP's ten-character limit is why that format uses the ``S1``/``S2`` placeholders;
     FASTA has no such limit, so the headers carry the sample names -- the same ones the tree's
-    tips are labelled with, so an alignment and a tree can be read side by side. breseq writes
+    tips are labeled with, so an alignment and a tree can be read side by side. breseq writes
     the title verbatim here too.
     """
     names = display_names(matrix)

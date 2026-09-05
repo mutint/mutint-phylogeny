@@ -96,7 +96,7 @@ class MatrixTestCase(TestCase):
         self.assertEqual("N", matrix["chars"]["S1"])
 
     def test_a_call_just_short_of_one_is_ambiguous_not_derived(self):
-        """A behaviour change, pinned so it stays a decision.
+        """A behavior change, pinned so it stays a decision.
 
         `MutationCall.frequency` was `DecimalField(max_digits=5, decimal_places=4)`, so this
         value was rounded up to 1.0000 by the column and reached `_encode` as fixed. The

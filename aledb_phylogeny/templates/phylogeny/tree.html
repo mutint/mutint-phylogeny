@@ -52,8 +52,8 @@
         /* The row gap already separates these, so the old per-span margin would double up. */
         .phylo-stats { margin-bottom: 10px; }
         .phylo-stats > span { margin-right: 12px; }
-        /* Swatch colours come from the same constants the tips are drawn with, set on the
-           element, so a legend cannot describe a colour the tree is not using. */
+        /* Swatch colors come from the same constants the tips are drawn with, set on the
+           element, so a legend cannot describe a color the tree is not using. */
         /* Stands for the symbol on the tree, so it carries no border either. */
         .phylo-legend .phylo-swatch { display: inline-block; width: 11px; height: 11px;
             margin: 0 4px 0 0; vertical-align: -1px; }
@@ -63,8 +63,8 @@
         /* No outline on either symbol. A stroke here is half a pixel of black around a
            shape only a few pixels across, and since the fill is counter-scaled to hold its
            size while the stroke is not, the two disagree as the view is zoomed and the
-           outline creeps over the colour it is meant to contain. Bigger symbols carry the
-           colour on their own. phylotree's own rules put a black stroke on both, so they are
+           outline creeps over the color it is meant to contain. Bigger symbols carry the
+           color on their own. phylotree's own rules put a black stroke on both, so they are
            overridden rather than merely not set. */
         #phylo-tree rect.phylo-tip { stroke: none; }
         /* display:none rather than a transparent fill: the symbols sit on top of the branch
@@ -76,8 +76,8 @@
         #phylo-tree .node circle, #phylo-tree .internal-node circle {
             stroke: none;
             /* phylotree's #CCC was readable only because it had a black ring; without one it
-               vanishes. This is NODE_GREY in the script below -- the tips fall back to the
-               same value when nothing is being encoded, so an uncoloured tree reads as one
+               vanishes. This is NODE_GRAY in the script below -- the tips fall back to the
+               same value when nothing is being encoded, so an uncolored tree reads as one
                set of symbols. Stated twice because CSS cannot see a JS constant; change both. */
             fill: #8a8a8a;
         }
@@ -317,7 +317,7 @@
                 {% if not tree.include_mixed %}
                     <span>mixed samples excluded</span>
                 {% endif %}
-                {% comment %} Filled in by the page: what it should say depends on the colour
+                {% comment %} Filled in by the page: what it should say depends on the color
                    scheme chosen and on the values actually present. {% endcomment %}
                 <span class="phylo-legend" id="phylo-legend"></span>
             </div>
@@ -426,18 +426,18 @@
                 var MIN_ZOOM = 0.2, MAX_ZOOM = 16;   // 20% to 1600%
 
                 // Without an outline the fill is all there is, so the symbol still has to
-                // read as a colour rather than a speck -- but these ride the zoom, so they
+                // read as a color rather than a speck -- but these ride the zoom, so they
                 // only need to work at 100%.
                 var TIP_SIZE = 7;                    // square side, in tree units
                 var NODE_RADIUS = 4;                 // internal-node circle radius
-                var NODE_GREY = "#8a8a8a";           // and the colour they are drawn in
+                var NODE_GRAY = "#8a8a8a";           // and the color they are drawn in
                 var TIP_CLONE = "#4682b4";           // steelblue, phylotree's own node fill
                 var TIP_MIXED = "#d95f02";           // orange: distinct from the blue for the
-                                                     // commonest colour blindness as well
-                // The same grey the internal-node circles are drawn in, so an uncoloured
+                                                     // commonest color blindness as well
+                // The same gray the internal-node circles are drawn in, so an uncolored
                 // tree reads as one set of symbols rather than two. Not the clone blue: "none"
                 // has to look unlike a scheme, or choosing it appears to do nothing.
-                var TIP_PLAIN = NODE_GREY;
+                var TIP_PLAIN = NODE_GRAY;
 
                 var legendBox = document.getElementById("phylo-legend");
                 var colorSelect = document.getElementById("phylo-color");
@@ -450,7 +450,7 @@
                    isolate is which isolate came from a flask, not when it was taken, and on
                    such an import it is only the order the files arrived in. That drew a
                    convincing ramp which meant nothing. An experiment with one flask has one
-                   time point, and one colour is the truthful answer. */
+                   time point, and one color is the truthful answer. */
                 function timeAxis() {
                     var low = null, high = null;
                     Object.keys(taxa).forEach(function (name) {
@@ -524,9 +524,9 @@
                     });
                     values.sort(function (a, b) { return a - b; });
 
-                    /* Few enough time points to name them all: say which one each colour is,
+                    /* Few enough time points to name them all: say which one each color is,
                        rather than making the reader interpolate along a bar. Past that a list
-                       is unreadable and a ramp with its ends labelled is honest about being
+                       is unreadable and a ramp with its ends labeled is honest about being
                        approximate. */
                     if (values.length <= 8) {
                         legendBox.innerHTML = "flask " + values.map(function (value) {
@@ -544,7 +544,7 @@
                         + stops.join(",") + ')"></span>' + axis.high + "</span>";
                 }
 
-                /* Recolour in place. The scheme changes nothing about the layout, so redrawing
+                /* Recolor in place. The scheme changes nothing about the layout, so redrawing
                    would throw away the zoom and the selected branch for no reason. */
                 function nodesShown() {
                     return document.getElementById("phylo-nodes").checked;
@@ -552,7 +552,7 @@
 
                 function applyNodes() {
                     host.classList.toggle("phylo-no-nodes", !nodesShown());
-                    // The legend names the colours of symbols; with none drawn it explains
+                    // The legend names the colors of symbols; with none drawn it explains
                     // nothing, so it goes with them.
                     renderLegend(timeAxis());
                 }
@@ -711,7 +711,7 @@
                    axis while rendering -- so the labels are corrected on the DOM afterwards.
 
                    Branch lengths here are counts of mutations, so a fractional tick is not a
-                   quantity that can exist. Relabelling alone is not enough: d3 chooses the
+                   quantity that can exist. Relabeling alone is not enough: d3 chooses the
                    tick *values*, and on a short tree it picks halves, which would render as
                    "1, 1, 2, 2". Those ticks are dropped rather than rounded. */
                 function integerScaleBar() {
@@ -721,7 +721,7 @@
                         var text = tick.querySelector("text");
                         if (!text) { return; }
                         var label = text.textContent.trim();
-                        if (!label) { return; }              // the origin tick, left unlabelled
+                        if (!label) { return; }              // the origin tick, left unlabeled
                         var value = parseFloat(label);
                         if (!isFinite(value)) { return; }
                         if (Math.abs(value - Math.round(value)) > 1e-9) {
@@ -814,10 +814,10 @@
                         "internal-names": false,
                         "left-right-spacing": "fixed-step",
                         "top-bottom-spacing": "fixed-step",
-                        /* A square at every tip, coloured by whether the sample was
+                        /* A square at every tip, colored by whether the sample was
                            sequenced as a mixed sample or a clone. phylotree draws nothing at
                            its tips -- the circles belong to internal nodes -- so this adds a
-                           shape rather than recolouring one, and the difference in shape is
+                           shape rather than recoloring one, and the difference in shape is
                            what keeps a tip from reading as an internal node.
 
                            The ancestor never reaches here: it roots the tree and is pruned
@@ -957,11 +957,11 @@
                 });
                 /* The tree as a standalone SVG. Nothing in the file can rely on the page, so
                    every computed style is written onto its element: the branches, the node
-                   markers and the scale bar take their colours and weights from phylotree.css
+                   markers and the scale bar take their colors and weights from phylotree.css
                    and this page's rules, and a file has neither.
 
                    Some of it does ride on presentation attributes and survives regardless --
-                   serialising the markup alone was measured at 1002 grey stroke pixels
+                   serializing the markup alone was measured at 1002 gray stroke pixels
                    against 1291 with the styles written in, and 1939 near-black against 1574 --
                    so the difference is fidelity rather than ruin. Worth the few lines: the
                    point of the export is that it looks like what was on screen.
@@ -1096,7 +1096,7 @@
                    The scale is the largest of three, never the smallest:
 
                      1        never downscale. A tree already past the range is left alone
-                              rather than shrunk, because downscaling smears labels into grey.
+                              rather than shrunk, because downscaling smears labels into gray.
                      autoscale  what it takes to reach PNG_TARGET_PX.
                      zoom     what is on screen right now. Having zoomed in to read something
                               is a statement about the size wanted, so the export follows it

@@ -164,7 +164,7 @@ class TreeCacheTestCase(TestCase):
 
     def test_the_cache_is_capped(self):
         """Every distinct selection a reader builds is a row, and the largest tree here
-        serialises to a few hundred kilobytes. Oldest goes first."""
+        serializes to a few hundred kilobytes. Oldest goes first."""
         original = util.MAX_TREES_PER_EXPERIMENT
         util.MAX_TREES_PER_EXPERIMENT = 2
         try:
@@ -196,7 +196,7 @@ class TreeCacheTestCase(TestCase):
         self.assertIn("No tree has been built for this selection", html)
 
     def test_the_selection_survives_the_next_request(self):
-        """The session serialises to JSON and integer dict keys come back as strings, so a
+        """The session serializes to JSON and integer dict keys come back as strings, so a
         selection keyed on the experiment id would be written on the POST and missed on every
         request after -- which reads as "the menu does not stick" and no single-request test
         can see it."""

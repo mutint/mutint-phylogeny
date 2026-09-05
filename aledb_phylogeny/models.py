@@ -63,7 +63,7 @@ class PhylogeneticTree(models.Model):
     #
     # `site_mutation_ids` stood beside this and is gone. It was a positional list of the same
     # ids, column by column, written on every build and read by nothing -- no view, no util, no
-    # template -- and it was 164 KB of the 301 KB the largest tree here serialises to. Its one
+    # template -- and it was 164 KB of the 301 KB the largest tree here serializes to. Its one
     # live consequence was indirect: being positional, it was the whole reason this plugin
     # registered a sequence-rename hook, since renaming a contig reorders the character matrix.
     # Nothing stored is positional now, so that hook is gone too.

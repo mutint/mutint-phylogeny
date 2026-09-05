@@ -15,7 +15,7 @@ from aledb_phylogeny.models import PhylogeneticTree
 logger = logging.getLogger(__name__)
 
 #: How many built trees to keep per experiment, newest first. Every distinct selection a reader
-#: builds is a row, and the largest tree here serialises to ~300 KB, so the table is unbounded
+#: builds is a row, and the largest tree here serializes to ~300 KB, so the table is unbounded
 #: without a cap. Evicting one somebody is looking at drops them to "no tree for this selection
 #: -- build it", which is one click and a rebuild; an unbounded table is not recoverable.
 MAX_TREES_PER_EXPERIMENT = 8

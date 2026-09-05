@@ -79,7 +79,7 @@ class ExampleDatasetTestCase(TestCase):
                              "branch %s carries %d mutations, expected 1" % (name, len(ids)))
 
     def test_tips_carry_whether_they_are_mixed(self):
-        """The tips are drawn as squares coloured by this, so it has to reach the tree.
+        """The tips are drawn as squares colored by this, so it has to reach the tree.
 
         The dataset has exactly one mixed sample -- population 1's time point 500, marked
         with -p in its .gd COMMAND line -- and six clonal ones. Both counts are asserted,
