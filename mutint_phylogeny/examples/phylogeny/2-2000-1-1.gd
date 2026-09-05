@@ -1,0 +1,10 @@
+#=GENOME_DIFF	1.0
+#=TITLE	2-2000-1-1
+#=AUTHOR	mutint-phylogeny example
+#=CREATED	12:00:00 01 Jan 2020
+#=COMMAND	breseq -r synthetic.gbk -o 2-2000-1-1 reads_R1.fastq reads_R2.fastq
+#=REFSEQ	synthetic.gbk
+SNP	1	.	SYN001	150	T	frequency=1
+SNP	2	.	SYN001	1200	T	frequency=1
+SNP	3	.	SYN001	2200	A	frequency=1
+SNP	4	.	SYN001	3750	T	frequency=1

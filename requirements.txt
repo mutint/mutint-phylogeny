@@ -1,8 +1,8 @@
-# Install aledb-core dependencies first:
-#   pip install -r aledb-core/requirements.txt
+# Install mutint-core dependencies first:
+#   pip install -r mutint-core/requirements.txt
 #
-# aledb-phylogeny-specific additions (if any):
+# mutint-phylogeny-specific additions (if any):
 #
-# None. The parsimony search is stdlib-only (aledb_phylogeny/parsimony.py) and Newick
-# serialization uses Bio.Phylo, which aledb-core already pins (biopython>=1.81). There is
+# None. The parsimony search is stdlib-only (mutint_phylogeny/parsimony.py) and Newick
+# serialization uses Bio.Phylo, which mutint-core already pins (biopython>=1.81). There is
 # deliberately no tools.txt either -- PHYLIP dnapars is not needed.
