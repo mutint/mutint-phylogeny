@@ -812,7 +812,16 @@
                         scaling: true,
                         "show-scale": scaled,
                         "internal-names": false,
-                        "left-right-spacing": "fixed-step",
+                        /* fit-to-size, not fixed-step, for the *horizontal* axis. Under
+                           fixed-step phylotree ignores `width` and makes the tree 30 units
+                           wide per level of depth, whatever the branch lengths -- so a
+                           one-sample tree, which is one level deep, was 13 units of stem with
+                           a scale bar too short for d3 to put a single tick on, and drew at
+                           a few pixels. fit-to-size spreads the longest root-to-tip path over
+                           the width given above, so every tree starts at the same size and
+                           the scale bar is always long enough to be labelled. Vertical spacing
+                           stays fixed-step: a tall tree is genuinely tall, and the pane scrolls. */
+                        "left-right-spacing": "fit-to-size",
                         "top-bottom-spacing": "fixed-step",
                         /* A square at every tip, colored by whether the sample was
                            sequenced as a mixed sample or a clone. phylotree draws nothing at
