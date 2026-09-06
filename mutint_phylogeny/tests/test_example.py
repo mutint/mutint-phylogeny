@@ -208,10 +208,10 @@ class ExamplePageTestCase(TestCase):
         building the row without recording the choice leaves the page looking somewhere else.
         """
         labels = [entry["label"]
-                  for entry in selection.available_ales(self.experiment.id)]
+                  for entry in selection.available_populations(self.experiment.id)]
         response = self.client.post(
             "/phylogeny/?experiment_id=%s" % self.experiment.id,
-            {"ale_ids": labels, "include_mixed": "1"})
+            {"population_names": labels, "include_mixed": "1"})
         self.assertEqual(302, response.status_code)
         return util.get_tree(self.experiment.id, labels, True)
 
@@ -365,25 +365,25 @@ class RebuildCommandTestCase(TestCase):
 
     def test_command_defaults_to_the_same_one_ale_the_page_opens_on(self):
         """Both go through `selection.default_ale_ids`, so "the tree for this experiment"
-        means the same thing at a shell and in a browser. On this dataset that is ALE 1 and
+        means the same thing at a shell and in a browser. On this dataset that is population 1 and
         its two samples -- which is why the six-lineage answer needs asking for."""
         PhylogeneticTree.objects.all().delete()
         out = StringIO()
         call_command("rebuild_phylogeny", self.experiment.id, stdout=out)
         self.assertEqual(1, PhylogeneticTree.objects.count())
-        self.assertIn("ALE 1: 2 taxa", out.getvalue())
+        self.assertIn("population 1: 2 taxa", out.getvalue())
 
     def test_all_ales_builds_the_tree_the_readme_describes(self):
         PhylogeneticTree.objects.all().delete()
         out = StringIO()
-        call_command("rebuild_phylogeny", self.experiment.id, all_ales=True, stdout=out)
+        call_command("rebuild_phylogeny", self.experiment.id, all_populations=True, stdout=out)
         self.assertIn("7 taxa, 13 sites, 12 steps", out.getvalue())
 
     def test_named_ales_build_only_those_lineages(self):
         out = StringIO()
-        call_command("rebuild_phylogeny", self.experiment.id, ales=["1", "2", "3"],
+        call_command("rebuild_phylogeny", self.experiment.id, populations=["1", "2", "3"],
                      stdout=out)
-        self.assertIn("ALE 1,2,3: 4 taxa", out.getvalue())
+        self.assertIn("population 1,2,3: 4 taxa", out.getvalue())
 
     def test_an_unknown_ale_is_refused_rather_than_skipped(self):
         """A label that matches nothing is a typo, and quietly building a different tree than
@@ -391,12 +391,12 @@ class RebuildCommandTestCase(TestCase):
         from django.core.management.base import CommandError
 
         with self.assertRaises(CommandError):
-            call_command("rebuild_phylogeny", self.experiment.id, ales=["99"],
+            call_command("rebuild_phylogeny", self.experiment.id, populations=["99"],
                          stdout=StringIO())
 
     def test_command_honours_exclude_populations(self):
         out = StringIO()
-        call_command("rebuild_phylogeny", self.experiment.id, all_ales=True,
+        call_command("rebuild_phylogeny", self.experiment.id, all_populations=True,
                      exclude_mixed=True, stdout=out)
         self.assertIn("6 taxa, 12 sites, 12 steps", out.getvalue())
 

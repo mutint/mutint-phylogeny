@@ -114,8 +114,8 @@
            `.mutint-menu` in common.css is the only thing those menus add (the scrollbar past a
            screenful). Only the sample count needs saying, and it is here rather than in
            common.css because no other menu carries one. */
-        .phylo-ale-samples { color: #999; font-size: 12px; margin-left: 10px; }
-        .dropdown-menu > .active > a .phylo-ale-samples { color: #dfe8f5; }
+        .phylo-population-samples { color: #999; font-size: 12px; margin-left: 10px; }
+        .dropdown-menu > .active > a .phylo-population-samples { color: #dfe8f5; }
         /* Wraps on a narrow window; without this the rows touch, because .btn-group is an
            inline-block of floated buttons and a second line sits straight under the first. */
         .phylo-row { flex-wrap: wrap; row-gap: 6px; }
@@ -128,7 +128,7 @@
 {% endblock %}
 
 {% block header %}
-    <b><a href="/project/{{ ale_project_id }}">{{ ale_project_name }}</a>:
+    <b><a href="/project/{{ project_id }}">{{ project_name }}</a>:
         {{ experiment_name }}</b>
 {% endblock %}
 
@@ -154,24 +154,24 @@
             <input type="hidden" name="displayed_key" value="{{ displayed_key }}">
             {% comment %} Filled in from the menu at submit time; `active` on a row is the
                state, and there is no checkbox to disagree with it. {% endcomment %}
-            <div id="phylo-ale-inputs"></div>
+            <div id="phylo-population-inputs"></div>
             <div class="phylo-row">
                 <label class="phylo-row-label">Populations</label>
-                <div class="btn-group" id="phylo-ale-menu">
+                <div class="btn-group" id="phylo-population-menu">
                     <button type="button" class="btn btn-default btn-sm dropdown-toggle"
                             data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <span id="phylo-ale-count">{{ selected_ale_count }}</span>
-                        of {{ ales|length }} <span class="caret"></span>
+                        <span id="phylo-population-count">{{ selected_population_count }}</span>
+                        of {{ populations|length }} <span class="caret"></span>
                     </button>
                     {% comment %} The same shape as the genome browser's sample menu: a
                        ul.dropdown-menu of <li><a>, where a chosen row is `active` on its <li>
                        and Bootstrap paints it. `.mutint-menu` is the scroll-past-a-screenful
                        class those menus share, in common.css. {% endcomment %}
-                    <ul class="dropdown-menu mutint-menu" id="phylo-ale-list">
-                        {% for ale in ales %}
-                            <li data-ale="{{ ale.label }}"{% if ale.selected %} class="active"{% endif %}>
-                                <a href="#"><span class="phylo-ale-name">{{ ale.label }}</span><span
-                                        class="phylo-ale-samples">{{ ale.samples }} sample{{ ale.samples|pluralize }}</span></a>
+                    <ul class="dropdown-menu mutint-menu" id="phylo-population-list">
+                        {% for population in populations %}
+                            <li data-population="{{ population.label }}"{% if population.selected %} class="active"{% endif %}>
+                                <a href="#"><span class="phylo-population-name">{{ population.label }}</span><span
+                                        class="phylo-population-samples">{{ population.samples }} sample{{ population.samples|pluralize }}</span></a>
                             </li>
                         {% empty %}
                             <li class="disabled"><a href="#">no populations in this experiment</a></li>
@@ -179,8 +179,8 @@
                     </ul>
                 </div>
                 <div class="btn-group">
-                    <button type="button" class="btn btn-default btn-sm" data-ales="all">Select all</button>
-                    <button type="button" class="btn btn-default btn-sm" data-ales="none">Select none</button>
+                    <button type="button" class="btn btn-default btn-sm" data-populations="all">Select all</button>
+                    <button type="button" class="btn btn-default btn-sm" data-populations="none">Select none</button>
                 </div>
                 <label style="font-weight: normal; margin-left: 8px;">
                     <input type="checkbox" id="phylo-mixed" name="include_mixed"
@@ -203,21 +203,21 @@
            experiment with no tree cached, which is exactly when a reader most needs to change
            what they are asking for. */
         (function () {
-            var list = document.getElementById("phylo-ale-list");
+            var list = document.getElementById("phylo-population-list");
             if (!list) { return; }
             var form = document.getElementById("phylo-build");
-            var inputs = document.getElementById("phylo-ale-inputs");
-            var counter = document.getElementById("phylo-ale-count");
+            var inputs = document.getElementById("phylo-population-inputs");
+            var counter = document.getElementById("phylo-population-count");
             var button = document.getElementById("phylo-build-button");
             var pending = document.getElementById("phylo-pending");
             var mixed = document.getElementById("phylo-mixed");
             var built = JSON.parse(document.getElementById("phylo-built").textContent);
-            var rows = Array.prototype.slice.call(list.querySelectorAll("li[data-ale]"));
+            var rows = Array.prototype.slice.call(list.querySelectorAll("li[data-population]"));
 
             function isOn(row) { return row.classList.contains("active"); }
             function chosen() {
                 return rows.filter(isOn).map(function (row) {
-                    return row.getAttribute("data-ale");
+                    return row.getAttribute("data-population");
                 });
             }
 
@@ -242,7 +242,7 @@
                 picked.forEach(function (label) {
                     var field = document.createElement("input");
                     field.type = "hidden";
-                    field.name = "ale_ids";
+                    field.name = "population_names";
                     field.value = label;
                     inputs.appendChild(field);
                 });
@@ -251,7 +251,7 @@
                    has no way to tell -- ticking does not rebuild, so the tree on screen can be
                    several clicks out of date with no visible sign. */
                 var stale = !built
-                    || !same(picked, built.ales)
+                    || !same(picked, built.populations)
                     || mixed.checked !== built.pops;
                 button.classList.toggle("btn-primary", stale && picked.length > 0);
                 button.classList.toggle("btn-default", !(stale && picked.length > 0));
@@ -280,15 +280,15 @@
                 event.stopPropagation();
                 event.preventDefault();
                 var row = event.target.closest("li");
-                if (!row || !row.hasAttribute("data-ale")) { return; }
+                if (!row || !row.hasAttribute("data-population")) { return; }
                 row.classList.toggle("active", !isOn(row));
                 refresh();
             });
 
             Array.prototype.forEach.call(
-                form.querySelectorAll("[data-ales]"), function (control) {
+                form.querySelectorAll("[data-populations]"), function (control) {
                     control.addEventListener("click", function () {
-                        var on = control.getAttribute("data-ales") === "all";
+                        var on = control.getAttribute("data-populations") === "all";
                         rows.forEach(function (row) { row.classList.toggle("active", on); });
                         refresh();
                     });
@@ -454,10 +454,10 @@
                 function timeAxis() {
                     var low = null, high = null;
                     Object.keys(taxa).forEach(function (name) {
-                        var flask = taxa[name].flask;
-                        if (flask === null || flask === undefined) { return; }
-                        if (low === null || flask < low) { low = flask; }
-                        if (high === null || flask > high) { high = flask; }
+                        var time_point = taxa[name].time_point;
+                        if (time_point === null || time_point === undefined) { return; }
+                        if (low === null || time_point < low) { low = time_point; }
+                        if (high === null || time_point > high) { high = time_point; }
                     });
                     return {low: low, high: high, varies: low !== null && high > low};
                 }
@@ -482,7 +482,7 @@
                     if (scheme === "status") {
                         return entry.mixed ? TIP_MIXED : TIP_CLONE;
                     }
-                    if (scheme === "time") { return timeColor(entry.flask, axis); }
+                    if (scheme === "time") { return timeColor(entry.time_point, axis); }
                     return TIP_PLAIN;
                 }
 
@@ -517,7 +517,7 @@
 
                     var values = [];
                     Object.keys(taxa).forEach(function (name) {
-                        var value = taxa[name].flask;
+                        var value = taxa[name].time_point;
                         if (value !== null && value !== undefined && values.indexOf(value) < 0) {
                             values.push(value);
                         }
@@ -529,7 +529,7 @@
                        is unreadable and a ramp with its ends labeled is honest about being
                        approximate. */
                     if (values.length <= 8) {
-                        legendBox.innerHTML = "flask " + values.map(function (value) {
+                        legendBox.innerHTML = "time point " + values.map(function (value) {
                             return swatch(timeColor(value, axis), value);
                         }).join("");
                         return;
@@ -538,7 +538,7 @@
                     for (var step = 0; step <= 10; step++) {
                         stops.push("hsl(" + Math.round(240 - 24 * step) + ", 70%, 50%)");
                     }
-                    legendBox.innerHTML = '<span class="phylo-legend-item">flask '
+                    legendBox.innerHTML = '<span class="phylo-legend-item">time point '
                         + axis.low
                         + '<span class="phylo-ramp" style="background:linear-gradient(to right,'
                         + stops.join(",") + ')"></span>' + axis.high + "</span>";

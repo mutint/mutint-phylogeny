@@ -2,7 +2,7 @@
 
 **The selection belongs to the reader, not to the experiment.** An `Population` is one parallel
 evolution lineage, and a tree drawn across independent lineages is mostly a star -- the nesting
-worth reading is within a lineage, across its flasks. So the page opens on one ALE and the
+worth reading is within a lineage, across its time_points. So the page opens on one ALE and the
 reader adds others deliberately, and that choice lives in their session exactly as
 `mutint_filter.view_filter` holds a view filter: it shapes the page you are looking at, it is
 nobody else's business, and it is stored in no table of ours.
@@ -40,7 +40,7 @@ from mutint_experiment import paths
 logger = logging.getLogger(__name__)
 
 #: Every experiment the reader has chosen ALEs for, under one session key:
-#: `{"9": {"ales": ["1", "3"], "pops": true}}`.
+#: `{"9": {"populations": ["1", "3"], "pops": true}}`.
 SESSION_KEY = "mutint_phylogeny_selection"
 
 #: How many experiments' selections to remember, oldest evicted first. Bounds a session row
@@ -49,10 +49,10 @@ SESSION_KEY = "mutint_phylogeny_selection"
 MAX_REMEMBERED_EXPERIMENTS = 20
 
 
-def selection_key(ale_ids, include_mixed):
+def selection_key(population_names, include_mixed):
     """The canonical identity of the question a tree answers.
 
-    Plain `sorted()`, not the natural order `available_ales` presents in: this only has to be
+    Plain `sorted()`, not the natural order `available_populations` presents in: this only has to be
     *deterministic*, so that ["10", "2"] and ["2", "10"] are one key, and reproducing LPAD's
     padding rule in Python to achieve that would be a second copy of it for no gain.
 
@@ -61,12 +61,12 @@ def selection_key(ale_ids, include_mixed):
     wrong costs a rebuild and nothing else -- a row whose key no longer matches is simply never
     found again, which is the whole advantage of the table being a cache.
     """
-    canonical = json.dumps([sorted(str(ale) for ale in ale_ids), bool(include_mixed)],
+    canonical = json.dumps([sorted(str(ale) for ale in population_names), bool(include_mixed)],
                            separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def available_ales(experiment_id):
+def available_populations(experiment_id):
     """`[{"label": ..., "samples": n}, ...]` for the menu, in the order a person would read.
 
     Ordered by `mutint_experiment.ordering.natural`, not by the column: `Population.name` is text,
@@ -90,14 +90,14 @@ def available_ales(experiment_id):
 def default_ale_ids(available):
     """One ALE -- the first -- or nothing when the experiment has none.
 
-    Takes the list `available_ales` returned rather than an experiment id, so a caller that
+    Takes the list `available_populations` returned rather than an experiment id, so a caller that
     needs both does not ask the database twice.
     """
     return [available[0]["label"]] if available else []
 
 
 def get_selection(request, experiment_id, available):
-    """`(ale_ids, include_mixed)` for this reader on this experiment.
+    """`(population_names, include_mixed)` for this reader on this experiment.
 
     Stored labels are **intersected with what still exists**, and an empty intersection falls
     back to the default. An ALE can be renamed or deleted under a session that outlives it, and
@@ -105,18 +105,18 @@ def get_selection(request, experiment_id, available):
     """
     stored = (request.session.get(SESSION_KEY) or {}).get(str(experiment_id)) or {}
     live = [entry["label"] for entry in available]
-    chosen = [label for label in live if label in set(stored.get("ales") or [])]
+    chosen = [label for label in live if label in set(stored.get("populations") or [])]
     if not chosen:
         chosen = default_ale_ids(available)
     return chosen, bool(stored.get("pops", True))
 
 
-def set_selection(request, experiment_id, ale_ids, include_mixed):
+def set_selection(request, experiment_id, population_names, include_mixed):
     """Remember this reader's choice. Rebuilds the whole top-level dict -- see the traps above."""
     everything = dict(request.session.get(SESSION_KEY) or {})
     key = str(experiment_id)
     everything.pop(key, None)                       # re-inserted last, so it is the newest
-    everything[key] = {"ales": [str(ale) for ale in ale_ids],
+    everything[key] = {"populations": [str(ale) for ale in population_names],
                        "pops": bool(include_mixed)}
     while len(everything) > MAX_REMEMBERED_EXPERIMENTS:
         everything.pop(next(iter(everything)))

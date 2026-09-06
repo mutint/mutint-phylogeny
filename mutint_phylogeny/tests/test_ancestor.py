@@ -35,8 +35,8 @@ class PhylogenyAncestorTestCase(TestCase):
         self.experiment = Experiment.objects.create()
         self.ale = Population.objects.create(experiment=self.experiment, name="1")
 
-        self.ancestor = self.make_sample(flask_number=1)
-        self.evolved_sample = self.make_sample(flask_number=2)
+        self.ancestor = self.make_sample(time_point=1)
+        self.evolved_sample = self.make_sample(time_point=2)
 
         self.ancestral = self.make_mutation(3, "A")
         self.evolved = self.make_mutation(5, "T")
@@ -45,9 +45,9 @@ class PhylogenyAncestorTestCase(TestCase):
         self.observe(self.evolved_sample, self.ancestral)
         self.observe(self.evolved_sample, self.evolved)
 
-    def make_sample(self, flask_number):
+    def make_sample(self, time_point):
         return Sample.objects.create(
-            population=self.ale, time_point=flask_number, name="1", is_clonal=True)
+            population=self.ale, time_point=time_point, name="1", is_clonal=True)
 
     def make_mutation(self, position, new_seq):
         return Mutation.objects.create(

@@ -29,9 +29,9 @@ class MatrixTestCase(TestCase):
 
     # ---- helpers -------------------------------------------------------
 
-    def _sample(self, flask_number, isolate_number=1, is_mixed=False):
+    def _sample(self, time_point, label=1, is_mixed=False):
         return Sample.objects.create(
-            population=self.ale, time_point=1, name=isolate_number, is_clonal=not is_mixed)
+            population=self.ale, time_point=1, name=label, is_clonal=not is_mixed)
 
     def _mutation(self, position, new_seq="T", mutation_type="SNP", gene="geneA",
                   feature_length=None):

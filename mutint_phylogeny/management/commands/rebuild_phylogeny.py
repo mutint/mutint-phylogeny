@@ -1,11 +1,11 @@
 """Build a parsimony tree for one experiment, or for all of them.
 
-    ./mutint rebuild_phylogeny 4                 # the page's default: the first ALE
-    ./mutint rebuild_phylogeny 4 --ale 1 --ale 3 # a particular pair of lineages
-    ./mutint rebuild_phylogeny --all-ales        # every lineage, as one tree
+    ./mutint rebuild_phylogeny 4                 # the page's default: the first population
+    ./mutint rebuild_phylogeny 4 --population 1 --population 3 # a particular pair of lineages
+    ./mutint rebuild_phylogeny --all-populations        # every lineage, as one tree
     ./mutint rebuild_phylogeny                   # every live experiment
 
-**This warms a cache.** A tree is stored under the question it answers -- which ALEs, and
+**This warms a cache.** A tree is stored under the question it answers -- which populations, and
 whether population samples are in -- and the page builds one when a reader asks for a
 selection nothing has been built for yet. That build costs seconds on a real experiment, so
 this exists to pay for it in advance rather than in front of somebody.
@@ -14,11 +14,11 @@ It is not how a tree is *refreshed* after the mutations change. Nothing refreshe
 `./mutint rebuild --only mutint_phylogeny` **discards** an experiment's cached trees, and the
 page then offers to build again. `--list` shows the entry under that name.
 
-`--ale` takes an `Population` label (`1`, `Ara-1`), repeatable, and defaults to the same first ALE
+`--population` takes an `Population` label (`1`, `Ara-1`), repeatable, and defaults to the same first population
 the page opens on, so the two agree about what "the tree for this experiment" means. The count
 printed is the number of taxa and the parsimony score. A tree over fewer than three taxa has no
 topology to speak of, which is the usual reason a tree looks trivial rather than wrong -- and
-with the default of one lineage it is the usual reason full stop, so name more ALEs.
+with the default of one lineage it is the usual reason full stop, so name more populations.
 """
 
 from django.core.management.base import BaseCommand, CommandError
@@ -29,18 +29,18 @@ from mutint_phylogeny.util import rebuild_phylogeny
 
 class Command(BaseCommand):
 
-    help = "Build the parsimony tree for an experiment's ALEs, or for every experiment."
+    help = "Build the parsimony tree for an experiment's populations, or for every experiment."
 
     def add_arguments(self, parser):
         parser.add_argument("experiment_id", nargs="?", type=int, default=None,
                             help="Experiment primary key; omit for all live experiments")
         parser.add_argument("--exclude-mixed", action="store_true",
                             help="leave population samples out of the tree")
-        parser.add_argument("--ale", action="append", dest="ales", default=None,
+        parser.add_argument("--population", action="append", dest="populations", default=None,
                             metavar="LABEL",
-                            help="an ALE to include, repeatable; default is the first")
-        parser.add_argument("--all-ales", action="store_true",
-                            help="every ALE the experiment has, as one tree")
+                            help="a population to include, repeatable; default is the first")
+        parser.add_argument("--all-populations", action="store_true",
+                            help="every population the experiment has, as one tree")
 
     def handle(self, *args, **options):
         from mutint_experiment.models import Experiment, live
@@ -57,13 +57,13 @@ class Command(BaseCommand):
             experiments = list(live(Experiment.objects.all()))
 
         include_mixed = not options.get("exclude_mixed")
-        named = options.get("ales")
-        every = options.get("all_ales")
+        named = options.get("populations")
+        every = options.get("all_populations")
         if named and every:
-            raise CommandError("--ale and --all-ales say different things; pick one")
+            raise CommandError("--population and --all-populations say different things; pick one")
 
         for experiment in experiments:
-            available = selection.available_ales(experiment.id)
+            available = selection.available_populations(experiment.id)
             labels = [entry["label"] for entry in available]
             if named:
                 # Refused rather than skipped: a label that matches nothing is a typo, and a
@@ -72,7 +72,7 @@ class Command(BaseCommand):
                 unknown = [label for label in named if label not in labels]
                 if unknown:
                     raise CommandError(
-                        "experiment %s has no ALE %s (it has: %s)"
+                        "experiment %s has no population %s (it has: %s)"
                         % (experiment.id, ", ".join(unknown), ", ".join(labels) or "none"))
                 chosen = [label for label in labels if label in set(named)]
             elif every:
@@ -81,7 +81,7 @@ class Command(BaseCommand):
                 chosen = selection.default_ale_ids(available)
 
             if not chosen:
-                self.stdout.write("%s (%s): no ALEs, nothing to build"
+                self.stdout.write("%s (%s): no populations, nothing to build"
                                   % (experiment.id, experiment.name))
                 continue
 
@@ -91,6 +91,6 @@ class Command(BaseCommand):
                 note = "  (fewer than 3 taxa -- no topology to infer)"
             elif tree.n_sites == 0:
                 note = "  (no mutations, so every sample is identical)"
-            self.stdout.write("%s (%s) ALE %s: %d taxa, %d sites, %d steps%s"
+            self.stdout.write("%s (%s) population %s: %d taxa, %d sites, %d steps%s"
                               % (experiment.id, experiment.name, ",".join(chosen),
                                  tree.n_taxa, tree.n_sites, tree.parsimony_score, note))

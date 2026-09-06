@@ -35,11 +35,11 @@ class PhylogeneticTree(models.Model):
     # the unique constraint and every lookup use; these two are the readable truth beside it,
     # and what a rebuild reads back so it asks the same question again.
 
-    #: `Population.name` labels, sorted the way `selection.available_ales` orders them.
+    #: `Population.name` labels, sorted the way `selection.available_populations` orders them.
     ale_ids = models.JSONField(default=list)
     include_mixed = models.BooleanField(default=True)
 
-    #: sha256 hex of the canonical JSON of `(ale_ids, include_mixed)` -- see
+    #: sha256 hex of the canonical JSON of `(population_names, include_mixed)` -- see
     #: `mutint_phylogeny.selection.selection_key`. A hash rather than the labels themselves
     #: because an ALE label is free text up to 100 characters and an experiment may have many,
     #: so the labels joined do not fit an index any database will promise to keep unique.

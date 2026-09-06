@@ -54,11 +54,11 @@ class TreeCacheTestCase(TestCase):
         self._observe(self.d, self.private_to_ale_2)
 
         self.tree = util.rebuild_phylogeny(self.experiment.id)
-        self.all_ales = list(self.tree.ale_ids)
+        self.all_populations = list(self.tree.ale_ids)
 
-    def _sample(self, ale, flask_number):
+    def _sample(self, ale, time_point):
         return Sample.objects.create(
-            population=ale, time_point=flask_number, name=1, is_clonal=True)
+            population=ale, time_point=time_point, name=1, is_clonal=True)
 
     def _mutation(self, position):
         return Mutation.objects.create(
@@ -73,8 +73,8 @@ class TreeCacheTestCase(TestCase):
     def _get(self):
         return self.client.get(PAGE, {"experiment_id": self.experiment.id})
 
-    def _post(self, ale_ids, populations=True):
-        data = {"ale_ids": ale_ids}
+    def _post(self, population_names, populations=True):
+        data = {"population_names": population_names}
         if populations:
             data["include_mixed"] = "1"
         return self.client.post(
@@ -132,24 +132,24 @@ class TreeCacheTestCase(TestCase):
         self._post(["1"])
 
         self.assertEqual(2, PhylogeneticTree.objects.count())
-        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, True))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_populations, True))
         self.assertIsNotNone(util.get_tree(self.experiment.id, ["1"], True))
 
     def test_the_populations_answer_is_part_of_the_question(self):
         util.rebuild_phylogeny(self.experiment.id, include_mixed=False)
 
-        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, True))
-        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_ales, False))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_populations, True))
+        self.assertIsNotNone(util.get_tree(self.experiment.id, self.all_populations, False))
 
     def test_rebuilding_one_selection_replaces_only_its_own_row(self):
-        first = util.get_tree(self.experiment.id, self.all_ales, True)
+        first = util.get_tree(self.experiment.id, self.all_populations, True)
         self._post(["1"])
 
-        util.rebuild_phylogeny(self.experiment.id, ale_ids=["1"])
+        util.rebuild_phylogeny(self.experiment.id, population_names=["1"])
 
         self.assertEqual(2, PhylogeneticTree.objects.count())
         self.assertEqual(first.pk,
-                         util.get_tree(self.experiment.id, self.all_ales, True).pk)
+                         util.get_tree(self.experiment.id, self.all_populations, True).pk)
 
     def test_one_ale_leaves_the_other_ales_samples_and_columns_out(self):
         self._post(["1"])
@@ -168,11 +168,11 @@ class TreeCacheTestCase(TestCase):
         original = util.MAX_TREES_PER_EXPERIMENT
         util.MAX_TREES_PER_EXPERIMENT = 2
         try:
-            util.rebuild_phylogeny(self.experiment.id, ale_ids=["1"])
-            util.rebuild_phylogeny(self.experiment.id, ale_ids=["2"])
+            util.rebuild_phylogeny(self.experiment.id, population_names=["1"])
+            util.rebuild_phylogeny(self.experiment.id, population_names=["2"])
 
             self.assertEqual(2, PhylogeneticTree.objects.count())
-            self.assertIsNone(util.get_tree(self.experiment.id, self.all_ales, True),
+            self.assertIsNone(util.get_tree(self.experiment.id, self.all_populations, True),
                               "the oldest selection is the one evicted")
         finally:
             util.MAX_TREES_PER_EXPERIMENT = original
@@ -180,7 +180,7 @@ class TreeCacheTestCase(TestCase):
     # --- what the page does ----------------------------------------------------------------
 
     def test_a_cached_tree_is_rendered(self):
-        self._post(self.all_ales)     # setUp built this, but the page opens on one ALE
+        self._post(self.all_populations)     # setUp built this, but the page opens on one ALE
         html = self._get().content.decode()
 
         self.assertIn("mutation sites", html)
@@ -192,7 +192,7 @@ class TreeCacheTestCase(TestCase):
         which is why the tree built over every ALE in setUp is not the one shown."""
         html = self._get().content.decode()
 
-        self.assertIn('<span id="phylo-ale-count">1</span>', html)
+        self.assertIn('<span id="phylo-population-count">1</span>', html)
         self.assertIn("No tree has been built for this selection", html)
 
     def test_the_selection_survives_the_next_request(self):
@@ -205,13 +205,13 @@ class TreeCacheTestCase(TestCase):
         self._get()   # a request in between, so the round trip through the session is real
         response = self._get()
 
-        self.assertIn('<span id="phylo-ale-count">2</span>', response.content.decode())
+        self.assertIn('<span id="phylo-population-count">2</span>', response.content.decode())
 
     def test_switching_to_a_cached_selection_does_not_rebuild(self):
         self._post(["1"])
         built_at = util.get_tree(self.experiment.id, ["1"], True).built
 
-        self._post(self.all_ales)               # away
+        self._post(self.all_populations)               # away
         self._post(["1"])                       # and back
 
         self.assertEqual(built_at, util.get_tree(self.experiment.id, ["1"], True).built)
@@ -224,7 +224,7 @@ class TreeCacheTestCase(TestCase):
 
         response = self.client.post(
             "%s?experiment_id=%s" % (PAGE, self.experiment.id),
-            {"ale_ids": ["1"], "include_mixed": "1",
+            {"population_names": ["1"], "include_mixed": "1",
              "displayed_key": tree.selection_key})
 
         self.assertEqual(302, response.status_code)
@@ -237,7 +237,7 @@ class TreeCacheTestCase(TestCase):
         self._post(["1", "2"])
         self.other_ale.delete()
 
-        available = selection.available_ales(self.experiment.id)
+        available = selection.available_populations(self.experiment.id)
         response = self._get()
         request = response.wsgi_request
 

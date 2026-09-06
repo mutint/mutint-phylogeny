@@ -119,14 +119,14 @@ def _is_uncovered(regions, seq_id, position):
     return False
 
 
-def get_samples(experiment_id, include_mixed=True, ale_ids=None):
+def get_samples(experiment_id, include_mixed=True, population_names=None):
     """Ordered ``Sample`` rows that become tips.
 
-    ``ale_ids`` narrows to those ALE labels; ``None`` means every ALE the experiment has, which
+    ``population_names`` narrows to those ALE labels; ``None`` means every ALE the experiment has, which
     is what every caller meant before the page grew a menu and is what keeps the exported
     alignment and the command line unchanged when nobody asks for a subset.
 
-    Ordering matches ``mutint_sample.util.get_ordered_reseq_queryset`` -- ALE, then flask, then
+    Ordering matches ``mutint_sample.util.get_ordered_sample_queryset`` -- ALE, then flask, then
     isolate, then technical replicate -- so the alignment is stable between runs. Through
     the same helper, not a copy of the field names: the ALE and the isolate are text
     columns, so ordering them numerically takes `mutint_experiment.ordering.sample_order`,
@@ -138,8 +138,8 @@ def get_samples(experiment_id, include_mixed=True, ale_ids=None):
     ).filter(
         **{paths.to_experiment_id(): experiment_id}
     ).order_by(*sample_order())
-    if ale_ids is not None:
-        queryset = queryset.filter(**{paths.to_population_label() + "__in": ale_ids})
+    if population_names is not None:
+        queryset = queryset.filter(**{paths.to_population_label() + "__in": population_names})
     if not include_mixed:
         queryset = queryset.exclude(**paths.mixed_filter())
 
@@ -152,7 +152,7 @@ def get_samples(experiment_id, include_mixed=True, ale_ids=None):
     return list(queryset)
 
 
-def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
+def build_matrix(experiment_id, include_mixed=True, population_names=None):
     """Return the character matrix for one experiment, or for some of its ALEs.
 
     ``{'taxa': [...], 'labels': {...}, 'states': {taxon: [0|1|None, ...]},
@@ -162,7 +162,7 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
     nucleotide rendering used for the downloadable PHYLIP file. ``columns`` carries each
     column's representative ``Mutation`` ids, in column order.
     """
-    samples = get_samples(experiment_id, include_mixed, ale_ids)
+    samples = get_samples(experiment_id, include_mixed, population_names)
     sample_ids = [sample.id for sample in samples]
 
     # Only mutations actually observed in an included sample become columns. gdtools builds
@@ -245,7 +245,7 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
     # nothing but the order the files arrived in. Coloring by it drew a convincing ramp that
     # meant nothing. An experiment with one flask has one time point, and one color is the
     # truthful answer.
-    flasks = {ANCESTOR_TAXON: None}
+    time_points = {ANCESTOR_TAXON: None}
     states = {ANCESTOR_TAXON: [parsimony.ANCESTRAL] * nsites}
     chars = {ANCESTOR_TAXON: "".join(_ancestral_char(c, reference) for c in columns)}
 
@@ -254,7 +254,7 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
         taxa.append(taxon)
         labels[taxon] = sample.label
         mixed[taxon] = bool(sample.is_mixed)
-        flasks[taxon] = sample.time_point
+        time_points[taxon] = sample.time_point
         sample_states = []
         sample_chars = []
         sample_regions = regions.get(sample.id, [])
@@ -268,7 +268,7 @@ def build_matrix(experiment_id, include_mixed=True, ale_ids=None):
 
     return {"taxa": taxa, "labels": labels, "states": states,
             "chars": chars, "columns": columns, "mixed": mixed,
-            "flasks": flasks,
+            "time_points": time_points,
             "sample_ids": {("S%d" % i): s.id for i, s in enumerate(samples, start=1)}}
 
 

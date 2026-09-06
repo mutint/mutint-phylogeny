@@ -37,7 +37,7 @@ def phylogeny(request):
             request, context, logger, "phylogeny")
 
     experiment_id = experiment.id
-    available = selection.available_ales(experiment_id)
+    available = selection.available_populations(experiment_id)
     # Before either branch, and load-bearing on both. The GET needs it so a tree inferred from
     # mutations that have since moved is gone rather than drawn; the POST needs it *before* the
     # "is this selection already cached" test below, or a discard still pending would make a
@@ -51,7 +51,7 @@ def phylogeny(request):
         # reasoning that already exempts rebuilds from the experiment lock. Gating it would
         # leave a reader with view access unable to change a selection that is their own.
         live = {entry["label"] for entry in available}
-        requested = [label for label in request.POST.getlist("ale_ids") if label in live]
+        requested = [label for label in request.POST.getlist("population_names") if label in live]
         include_mixed = request.POST.get("include_mixed") == "1"
         if not requested:
             return _error(request, context,
@@ -71,16 +71,16 @@ def phylogeny(request):
                         extra=join_extras(user_extra(request),
                                           {"time taken": time.time() - start,
                                            "experiment": experiment_id,
-                                           "ales": ",".join(requested),
+                                           "populations": ",".join(requested),
                                            "taxa": tree.n_taxa}))
         return redirect(_experiment_url(experiment_id))
 
     logger.info("phylogeny usage", extra=user_extra(request))
     try:
-        ale_ids, include_mixed = selection.get_selection(request, experiment_id, available)
-        tree = util.get_tree(experiment_id, ale_ids, include_mixed)
+        population_names, include_mixed = selection.get_selection(request, experiment_id, available)
+        tree = util.get_tree(experiment_id, population_names, include_mixed)
 
-        chosen = set(ale_ids)
+        chosen = set(population_names)
         branch_labels = {}
         if tree:
             for name, ids in (tree.branch_mutations or {}).items():
@@ -89,15 +89,15 @@ def phylogeny(request):
         context.update({
             "experiment_id": experiment_id,
             "experiment_name": experiment.name,
-            "ale_project_name": experiment.project.name,
-            "ale_project_id": experiment.project.id,
+            "project_name": experiment.project.name,
+            "project_id": experiment.project.id,
             "title": "%s Phylogeny" % experiment.name,
             "template_header": "Phylogeny",
             "tree": tree,
             # The menu, and the state of every row in it. `selected` is on the row rather than
             # in a second list, so the template cannot render a tick the view did not mean.
-            "ales": [dict(entry, selected=entry["label"] in chosen) for entry in available],
-            "selected_ale_count": len(ale_ids),
+            "populations": [dict(entry, selected=entry["label"] in chosen) for entry in available],
+            "selected_population_count": len(population_names),
             # What is drawn right now, so the POST can tell "regenerate this" from "switch to
             # that". Empty when nothing is cached for this selection.
             "displayed_key": tree.selection_key if tree else "",
@@ -105,7 +105,7 @@ def phylogeny(request):
             # when their menu no longer describes it. Ticking does not rebuild -- inferring a
             # tree costs seconds -- so without this the only way to know the drawing is not
             # your selection is to remember what you clicked.
-            "built_selection": ({"ales": tree.ale_ids, "pops": tree.include_mixed}
+            "built_selection": ({"populations": tree.ale_ids, "pops": tree.include_mixed}
                                 if tree else None),
             "newick": tree.newick if tree else "",
             # Handed to the template as objects, not as JSON text. The `json_script` filter
@@ -143,12 +143,12 @@ def branch(request, nodes):
         return JsonResponse({"error": "no experiment selected"}, status=400)
 
     util.ensure_current(experiment.id)
-    available = selection.available_ales(experiment.id)
-    ale_ids, include_mixed = selection.get_selection(request, experiment.id, available)
+    available = selection.available_populations(experiment.id)
+    population_names, include_mixed = selection.get_selection(request, experiment.id, available)
     # The reader's own selection, so the panel and the drawing cannot answer for two different
     # trees. There is no stale case to refuse here any more: a tree built from mutations that
     # have since moved has been deleted, so this is a 404 and not a 409.
-    tree = util.get_tree(experiment.id, ale_ids, include_mixed)
+    tree = util.get_tree(experiment.id, population_names, include_mixed)
     if tree is None:
         return JsonResponse({"error": "no tree has been built"}, status=404)
 
@@ -202,11 +202,11 @@ def download(request, what):
     # matrix anyway, so they can be had for any selection, and only the Newick needs a tree to
     # have been inferred. Taking these from the session is also what keeps a downloaded
     # alignment matching the tree on the page beside it.
-    available = selection.available_ales(experiment.id)
-    ale_ids, include_mixed = selection.get_selection(request, experiment.id, available)
+    available = selection.available_populations(experiment.id)
+    population_names, include_mixed = selection.get_selection(request, experiment.id, available)
 
     if what == "tree":
-        tree = util.get_tree(experiment.id, ale_ids, include_mixed)
+        tree = util.get_tree(experiment.id, population_names, include_mixed)
         if tree is None:
             return HttpResponse("No tree has been built for this selection.", status=404,
                                 content_type="text/plain")
@@ -214,7 +214,7 @@ def download(request, what):
     else:
         # Rebuilt rather than stored: the alignment is large, derives entirely from rows
         # already in the database, and is wanted rarely.
-        matrix = genotypes.build_matrix(experiment.id, include_mixed, ale_ids)
+        matrix = genotypes.build_matrix(experiment.id, include_mixed, population_names)
         if what == "genotypes":
             body, filename = genotypes.to_phylip(matrix), "phylogeny.genotypes.txt"
         elif what == "fasta":
