@@ -12,6 +12,7 @@ class PhylogenyConfig(AppConfig):
         from mutint_common.plugin_registry import register_plugin_urlpatterns
         from mutint_common.about_registry import register_about_section
         from mutint_common.nav_registry import EXPERIMENT_SECTION, register_nav_item
+        from mutint_phylogeny.version import __version__
 
         register_plugin_urlpatterns([
             re_path(r'^phylogeny/', include('mutint_phylogeny.urls')),
@@ -20,7 +21,7 @@ class PhylogenyConfig(AppConfig):
         # entry whose name will not reverse, so a half-installed plugin cannot leave a dead
         # link, and it avoids the APPEND_SLASH redirect a bare '/phylogeny' would rely on.
         register_nav_item('Phylogeny', url_name='phylogeny', section=EXPERIMENT_SECTION)
-        register_about_section(self, name='mutint-phylogeny',
+        register_about_section(self, name='mutint-phylogeny', version=__version__,
                                template='about/sections/mutint_phylogeny.html')
 
         # What this registers is a **deletion**, where every other plugin registers a
