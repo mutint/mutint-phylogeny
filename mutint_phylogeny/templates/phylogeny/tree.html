@@ -9,7 +9,7 @@
     {% comment %} The branch table is core's own breseq table, so it needs core's stylesheet --
        the same one the per-sample Mutations page loads. {% endcomment %}
     <link rel="stylesheet" type="text/css"
-          href="{% static 'css/breseq_table.css' %}?v={{ mutint_version }}"/>
+          href="{% static 'css/breseq_table.css' %}?v={{ asset_version }}"/>
     <style>
         #phylo-wrap { display: block; }
         #phylo-view { width: 100%; }
