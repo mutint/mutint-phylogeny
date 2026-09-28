@@ -38,8 +38,11 @@ class PhylogeneticTree(models.Model):
     #: `Population.name` labels, sorted the way `selection.available_populations` orders them.
     ale_ids = models.JSONField(default=list)
     include_mixed = models.BooleanField(default=True)
+    #: The treatment labels the tips were narrowed to, or `[]` for no narrowing -- the third
+    #: part of the question, and absent from the key when empty so older rows still match.
+    treatments = models.JSONField(default=list)
 
-    #: sha256 hex of the canonical JSON of `(population_names, include_mixed)` -- see
+    #: sha256 hex of the canonical JSON of `(population_names, include_mixed[, treatments])` -- see
     #: `mutint_phylogeny.selection.selection_key`. A hash rather than the labels themselves
     #: because an ALE label is free text up to 100 characters and an experiment may have many,
     #: so the labels joined do not fit an index any database will promise to keep unique.

@@ -119,12 +119,15 @@ def _is_uncovered(regions, seq_id, position):
     return False
 
 
-def get_samples(experiment_id, include_mixed=True, population_names=None):
+def get_samples(experiment_id, include_mixed=True, population_names=None, treatments=None):
     """Ordered ``Sample`` rows that become tips.
 
     ``population_names`` narrows to those ALE labels; ``None`` means every ALE the experiment has, which
     is what every caller meant before the page grew a menu and is what keeps the exported
-    alignment and the command line unchanged when nobody asks for a subset.
+    alignment and the command line unchanged when nobody asks for a subset. ``treatments``
+    narrows the same way on the samples' treatment labels, and ``None`` or an empty list
+    means no narrowing -- the two are orthogonal, so a tree may be one ALE under one
+    treatment.
 
     Ordering matches ``mutint_sample.util.get_ordered_sample_queryset`` -- ALE, then flask, then
     isolate, then technical replicate -- so the alignment is stable between runs. Through
@@ -140,6 +143,8 @@ def get_samples(experiment_id, include_mixed=True, population_names=None):
     ).order_by(*sample_order())
     if population_names is not None:
         queryset = queryset.filter(**{paths.to_population_label() + "__in": population_names})
+    if treatments:
+        queryset = queryset.filter(**{paths.to_sample_treatment() + "__in": list(treatments)})
     if not include_mixed:
         queryset = queryset.exclude(**paths.mixed_filter())
 
@@ -152,8 +157,8 @@ def get_samples(experiment_id, include_mixed=True, population_names=None):
     return list(queryset)
 
 
-def build_matrix(experiment_id, include_mixed=True, population_names=None):
-    """Return the character matrix for one experiment, or for some of its ALEs.
+def build_matrix(experiment_id, include_mixed=True, population_names=None, treatments=None):
+    """Return the character matrix for one experiment, or for some of its ALEs and treatments.
 
     ``{'taxa': [...], 'labels': {...}, 'states': {taxon: [0|1|None, ...]},
        'chars': {taxon: "ACGT..."}, 'columns': [{...}, ...]}``
@@ -162,7 +167,7 @@ def build_matrix(experiment_id, include_mixed=True, population_names=None):
     nucleotide rendering used for the downloadable PHYLIP file. ``columns`` carries each
     column's representative ``Mutation`` ids, in column order.
     """
-    samples = get_samples(experiment_id, include_mixed, population_names)
+    samples = get_samples(experiment_id, include_mixed, population_names, treatments)
     sample_ids = [sample.id for sample in samples]
 
     # Only mutations actually observed in an included sample become columns. gdtools builds

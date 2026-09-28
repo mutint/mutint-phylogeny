@@ -191,6 +191,25 @@ class MatrixTestCase(TestCase):
 
     # ---- sample selection ----------------------------------------------
 
+    def test_a_treatment_narrows_the_tips(self):
+        glucose = self._sample(1, label="g")
+        glucose.treatment = "glucose"
+        glucose.save(update_fields=["treatment"])
+        lactose = self._sample(1, label="l")
+        lactose.treatment = "lactose"
+        lactose.save(update_fields=["treatment"])
+        untreated = self._sample(1, label="u")
+
+        every = genotypes.get_samples(self.experiment.id)
+        self.assertEqual({glucose.id, lactose.id, untreated.id}, {s.id for s in every})
+        self.assertEqual({glucose.id, lactose.id, untreated.id},
+                         {s.id for s in genotypes.get_samples(self.experiment.id, treatments=[])})
+        self.assertEqual([glucose.id],
+                         [s.id for s in genotypes.get_samples(self.experiment.id,
+                                                              treatments=["glucose"])])
+        matrix = self._matrix(treatments=["glucose", "lactose"])
+        self.assertEqual(3, len(matrix["taxa"]))  # the two, plus the synthetic ancestor
+
     def test_population_samples_can_be_excluded(self):
         clone = self._sample(1)
         population = self._sample(2, is_mixed=True)

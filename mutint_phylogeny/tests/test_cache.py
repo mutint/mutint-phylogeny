@@ -241,8 +241,62 @@ class TreeCacheTestCase(TestCase):
         response = self._get()
         request = response.wsgi_request
 
-        self.assertEqual((["1"], True),
+        self.assertEqual((["1"], True, []),
                          selection.get_selection(request, self.experiment.id, available))
+
+    # --- treatments ----------------------------------------------------------------------
+
+    def test_no_treatment_leaves_the_key_it_always_was(self):
+        """The upgrade must not orphan every cached tree: with no treatments chosen the key
+        is the two-part one older rows were stored under."""
+        key = selection.selection_key(self.all_populations, True)
+        self.assertEqual(key, selection.selection_key(self.all_populations, True, []))
+        self.assertEqual(key, selection.selection_key(self.all_populations, True, ()))
+        self.assertEqual(key, self.tree.selection_key)
+        self.assertNotEqual(key, selection.selection_key(self.all_populations, True, ["g"]))
+        self.assertEqual(selection.selection_key(["1"], True, ["b", "a"]),
+                         selection.selection_key(["1"], True, ["a", "b"]))
+
+    def test_a_treatment_narrows_the_tips_and_is_part_of_the_question(self):
+        for sample in (self.a, self.b):
+            sample.treatment = "glucose"
+            sample.save(update_fields=["treatment"])
+        self.c.treatment = "lactose"
+        self.c.save(update_fields=["treatment"])
+
+        tree = util.rebuild_phylogeny(self.experiment.id, population_names=["1"],
+                                      treatments=["glucose"])
+        self.assertEqual(2, tree.n_taxa)
+        self.assertEqual(["glucose"], tree.treatments)
+        self.assertIsNotNone(util.get_tree(self.experiment.id, ["1"], True, ["glucose"]))
+        self.assertIsNone(util.get_tree(self.experiment.id, ["1"], True))
+        self.assertEqual([{"label": "glucose", "samples": 2}, {"label": "lactose", "samples": 1}],
+                         selection.available_treatments(self.experiment.id))
+
+    def test_the_page_offers_the_treatments_and_remembers_the_choice(self):
+        # The script names the menu's id whether or not it is drawn; the markup is what is
+        # absent on an experiment whose samples carry no treatment.
+        self.assertNotIn('id="phylo-treatment-list"', self._get().content.decode())
+        self.a.treatment = "glucose"
+        self.a.save(update_fields=["treatment"])
+        body = self._get().content.decode()
+        self.assertIn('id="phylo-treatment-list"', body)
+        self.assertIn('data-treatment="glucose"', body)
+
+        response = self.client.post(
+            "%s?experiment_id=%s" % (PAGE, self.experiment.id),
+            {"population_names": ["1", "2"], "include_mixed": "1",
+             "treatment_names": ["glucose", "nonsense"]})
+        self.assertEqual(302, response.status_code)
+        tree = util.get_tree(self.experiment.id, ["1", "2"], True, ["glucose"])
+        self.assertIsNotNone(tree)
+        self.assertEqual(1, tree.n_taxa)
+        response = self._get()
+        available = selection.available_populations(self.experiment.id)
+        self.assertEqual((["1", "2"], True, ["glucose"]),
+                         selection.get_selection(response.wsgi_request, self.experiment.id,
+                                                 available))
+        self.assertIn('data-treatment="glucose" class="active"', response.content.decode())
 
     # --- who may build -----------------------------------------------------------------------
 

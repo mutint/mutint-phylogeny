@@ -182,6 +182,31 @@
                     <button type="button" class="btn btn-default btn-sm" data-populations="all">Select all</button>
                     <button type="button" class="btn btn-default btn-sm" data-populations="none">Select none</button>
                 </div>
+                {% if treatments %}
+                {% comment %} The same menu over the samples' treatment labels, drawn only
+                   when the experiment has any. A narrowing rather than a selection: no row
+                   ticked means every sample of the chosen ALEs, so it has no "at least one"
+                   rule and no default. {% endcomment %}
+                <label class="phylo-row-label" style="margin-left: 8px; width: auto;">Treatments</label>
+                <div class="btn-group" id="phylo-treatment-menu">
+                    <button type="button" class="btn btn-default btn-sm dropdown-toggle"
+                            data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <span id="phylo-treatment-count">{{ selected_treatment_count }}</span>
+                        of {{ treatments|length }} <span class="caret"></span>
+                    </button>
+                    <ul class="dropdown-menu mutint-menu" id="phylo-treatment-list">
+                        {% for treatment in treatments %}
+                            <li data-treatment="{{ treatment.label }}"{% if treatment.selected %} class="active"{% endif %}>
+                                <a href="#"><span class="phylo-population-name">{{ treatment.label }}</span><span
+                                        class="phylo-population-samples">{{ treatment.samples }} sample{{ treatment.samples|pluralize }}</span></a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                <div class="btn-group">
+                    <button type="button" class="btn btn-default btn-sm" data-treatments="none">Any</button>
+                </div>
+                {% endif %}
                 <label style="font-weight: normal; margin-left: 8px;">
                     <input type="checkbox" id="phylo-mixed" name="include_mixed"
                            value="1" {% if include_mixed %}checked{% endif %}>
@@ -213,11 +238,23 @@
             var mixed = document.getElementById("phylo-mixed");
             var built = JSON.parse(document.getElementById("phylo-built").textContent);
             var rows = Array.prototype.slice.call(list.querySelectorAll("li[data-population]"));
+            /* The Treatments menu is absent on an experiment whose samples carry none, so
+               every reference to it is guarded. */
+            var treatmentList = document.getElementById("phylo-treatment-list");
+            var treatmentCounter = document.getElementById("phylo-treatment-count");
+            var treatmentRows = treatmentList
+                ? Array.prototype.slice.call(treatmentList.querySelectorAll("li[data-treatment]"))
+                : [];
 
             function isOn(row) { return row.classList.contains("active"); }
             function chosen() {
                 return rows.filter(isOn).map(function (row) {
                     return row.getAttribute("data-population");
+                });
+            }
+            function chosenTreatments() {
+                return treatmentRows.filter(isOn).map(function (row) {
+                    return row.getAttribute("data-treatment");
                 });
             }
 
@@ -246,12 +283,22 @@
                     field.value = label;
                     inputs.appendChild(field);
                 });
+                var pickedTreatments = chosenTreatments();
+                if (treatmentCounter) { treatmentCounter.textContent = pickedTreatments.length; }
+                pickedTreatments.forEach(function (label) {
+                    var field = document.createElement("input");
+                    field.type = "hidden";
+                    field.name = "treatment_names";
+                    field.value = label;
+                    inputs.appendChild(field);
+                });
 
                 /* Say when the menu no longer describes the drawing. Without this the reader
                    has no way to tell -- ticking does not rebuild, so the tree on screen can be
                    several clicks out of date with no visible sign. */
                 var stale = !built
                     || !same(picked, built.populations)
+                    || !same(pickedTreatments, built.treatments || [])
                     || mixed.checked !== built.pops;
                 button.classList.toggle("btn-primary", stale && picked.length > 0);
                 button.classList.toggle("btn-default", !(stale && picked.length > 0));
@@ -294,6 +341,24 @@
                     });
                 });
 
+            if (treatmentList) {
+                treatmentList.addEventListener("click", function (event) {
+                    event.stopPropagation();
+                    event.preventDefault();
+                    var row = event.target.closest("li");
+                    if (!row || !row.hasAttribute("data-treatment")) { return; }
+                    row.classList.toggle("active", !isOn(row));
+                    refresh();
+                });
+                Array.prototype.forEach.call(
+                    form.querySelectorAll("[data-treatments]"), function (control) {
+                        control.addEventListener("click", function () {
+                            treatmentRows.forEach(function (row) { row.classList.remove("active"); });
+                            refresh();
+                        });
+                    });
+            }
+
             mixed.addEventListener("change", refresh);
 
             refresh();
@@ -306,7 +371,7 @@
                hand-written paragraph here, which is the one thing the summary mechanism is
                meant to prevent: a page describing its own filtering in its own words drifts
                from what it actually does. {% endcomment %}
-            {% view_filter_summary own_rules="Built from the ALEs selected above, and from every stored mutation observed in their samples -- not through your view filter: frequency is encoded here rather than excluded on. A call at 100% is derived, an absent one has the reference state, and anything in between is ambiguous. The site count will therefore not match the mutation tables. The experiment's designated ancestor is excluded before the matrix is built, so it is not a tip and its mutations are not sites." %}
+            {% view_filter_summary own_rules="Built from the ALEs selected above -- narrowed to the treatments selected, if any -- and from every stored mutation observed in their samples -- not through your view filter: frequency is encoded here rather than excluded on. A call at 100% is derived, an absent one has the reference state, and anything in between is ambiguous. The site count will therefore not match the mutation tables. The experiment's designated ancestor is excluded before the matrix is built, so it is not a tip and its mutations are not sites." %}
             {% comment %} Same row shape as View and Zoom below, so the three read as one
                block with a common label column. {% endcomment %}
             <div class="phylo-row phylo-stats">

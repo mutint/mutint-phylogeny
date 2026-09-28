@@ -38,6 +38,7 @@ def phylogeny(request):
 
     experiment_id = experiment.id
     available = selection.available_populations(experiment_id)
+    available_treatments = selection.available_treatments(experiment_id)
     # Before either branch, and load-bearing on both. The GET needs it so a tree inferred from
     # mutations that have since moved is gone rather than drawn; the POST needs it *before* the
     # "is this selection already cached" test below, or a discard still pending would make a
@@ -56,31 +57,41 @@ def phylogeny(request):
         if not requested:
             return _error(request, context,
                           "Select at least one ALE to build a tree from.")
+        # The treatments are a narrowing, not a selection: none chosen means every sample
+        # of the chosen ALEs, so there is no "at least one" rule here. Kept in the order the
+        # menu offers them, so the row and the key read the same whichever were ticked.
+        wanted = set(request.POST.getlist("treatment_names"))
+        treatments = [entry["label"] for entry in available_treatments
+                      if entry["label"] in wanted]
 
-        selection.set_selection(request, experiment_id, requested, include_mixed)
+        selection.set_selection(request, experiment_id, requested, include_mixed, treatments)
 
         # Build, unless the reader is switching to a selection already cached. Pressing the
         # button on the selection already shown therefore regenerates, which is what it meant
         # before; pressing it after changing the menu is instant when that answer is known.
-        key = selection.selection_key(requested, include_mixed)
+        key = selection.selection_key(requested, include_mixed, treatments)
         switching = request.POST.get("displayed_key") != key
-        if not switching or util.get_tree(experiment_id, requested, include_mixed) is None:
+        if not switching or util.get_tree(experiment_id, requested, include_mixed,
+                                          treatments) is None:
             start = time.time()
-            tree = util.rebuild_phylogeny(experiment_id, include_mixed, requested)
+            tree = util.rebuild_phylogeny(experiment_id, include_mixed, requested, treatments)
             logger.info("phylogeny built",
                         extra=join_extras(user_extra(request),
                                           {"time taken": time.time() - start,
                                            "experiment": experiment_id,
                                            "populations": ",".join(requested),
+                                           "treatments": ",".join(treatments),
                                            "taxa": tree.n_taxa}))
         return redirect(_experiment_url(experiment_id))
 
     logger.info("phylogeny usage", extra=user_extra(request))
     try:
-        population_names, include_mixed = selection.get_selection(request, experiment_id, available)
-        tree = util.get_tree(experiment_id, population_names, include_mixed)
+        population_names, include_mixed, treatments = selection.get_selection(
+            request, experiment_id, available, available_treatments)
+        tree = util.get_tree(experiment_id, population_names, include_mixed, treatments)
 
         chosen = set(population_names)
+        chosen_treatments = set(treatments)
         branch_labels = {}
         if tree:
             for name, ids in (tree.branch_mutations or {}).items():
@@ -98,6 +109,10 @@ def phylogeny(request):
             # in a second list, so the template cannot render a tick the view did not mean.
             "populations": [dict(entry, selected=entry["label"] in chosen) for entry in available],
             "selected_population_count": len(population_names),
+            # The Treatments menu, same shape; drawn only when the experiment has any.
+            "treatments": [dict(entry, selected=entry["label"] in chosen_treatments)
+                           for entry in available_treatments],
+            "selected_treatment_count": len(treatments),
             # What is drawn right now, so the POST can tell "regenerate this" from "switch to
             # that". Empty when nothing is cached for this selection.
             "displayed_key": tree.selection_key if tree else "",
@@ -105,7 +120,8 @@ def phylogeny(request):
             # when their menu no longer describes it. Ticking does not rebuild -- inferring a
             # tree costs seconds -- so without this the only way to know the drawing is not
             # your selection is to remember what you clicked.
-            "built_selection": ({"populations": tree.ale_ids, "pops": tree.include_mixed}
+            "built_selection": ({"populations": tree.ale_ids, "pops": tree.include_mixed,
+                                 "treatments": tree.treatments or []}
                                 if tree else None),
             "newick": tree.newick if tree else "",
             # Handed to the template as objects, not as JSON text. The `json_script` filter
@@ -144,11 +160,12 @@ def branch(request, nodes):
 
     util.ensure_current(experiment.id)
     available = selection.available_populations(experiment.id)
-    population_names, include_mixed = selection.get_selection(request, experiment.id, available)
+    population_names, include_mixed, treatments = selection.get_selection(
+        request, experiment.id, available)
     # The reader's own selection, so the panel and the drawing cannot answer for two different
     # trees. There is no stale case to refuse here any more: a tree built from mutations that
     # have since moved has been deleted, so this is a 404 and not a 409.
-    tree = util.get_tree(experiment.id, population_names, include_mixed)
+    tree = util.get_tree(experiment.id, population_names, include_mixed, treatments)
     if tree is None:
         return JsonResponse({"error": "no tree has been built"}, status=404)
 
@@ -203,10 +220,11 @@ def download(request, what):
     # have been inferred. Taking these from the session is also what keeps a downloaded
     # alignment matching the tree on the page beside it.
     available = selection.available_populations(experiment.id)
-    population_names, include_mixed = selection.get_selection(request, experiment.id, available)
+    population_names, include_mixed, treatments = selection.get_selection(
+        request, experiment.id, available)
 
     if what == "tree":
-        tree = util.get_tree(experiment.id, population_names, include_mixed)
+        tree = util.get_tree(experiment.id, population_names, include_mixed, treatments)
         if tree is None:
             return HttpResponse("No tree has been built for this selection.", status=404,
                                 content_type="text/plain")
@@ -214,7 +232,8 @@ def download(request, what):
     else:
         # Rebuilt rather than stored: the alignment is large, derives entirely from rows
         # already in the database, and is wanted rarely.
-        matrix = genotypes.build_matrix(experiment.id, include_mixed, population_names)
+        matrix = genotypes.build_matrix(experiment.id, include_mixed, population_names,
+                                        treatments)
         if what == "genotypes":
             body, filename = genotypes.to_phylip(matrix), "phylogeny.genotypes.txt"
         elif what == "fasta":

@@ -21,9 +21,9 @@ logger = logging.getLogger(__name__)
 MAX_TREES_PER_EXPERIMENT = 8
 
 
-def build_tree(experiment_id, include_mixed=True, population_names=None):
+def build_tree(experiment_id, include_mixed=True, population_names=None, treatments=None):
     """Infer the tree and return everything needed to store it, without touching the DB."""
-    matrix = genotypes.build_matrix(experiment_id, include_mixed, population_names)
+    matrix = genotypes.build_matrix(experiment_id, include_mixed, population_names, treatments)
     taxa = matrix["taxa"]
     nsites = len(matrix["columns"])
 
@@ -98,13 +98,15 @@ def build_tree(experiment_id, include_mixed=True, population_names=None):
     }
 
 
-def rebuild_phylogeny(experiment_id, include_mixed=True, population_names=None):
+def rebuild_phylogeny(experiment_id, include_mixed=True, population_names=None, treatments=None):
     """Recompute and cache the tree for one selection. Returns the row.
 
     ``population_names=None`` means every ALE the experiment has -- what this function meant before the
     page grew a menu, so the command line and the tests are unchanged -- and it is resolved to
     the actual labels before storing, because a row has to record *which* ALEs it covered and
-    "all of them at the time" is not that.
+    "all of them at the time" is not that. ``treatments`` is the opposite: ``None`` and ``[]``
+    both mean no narrowing and are stored as ``[]``, since "every treatment" is not a
+    question the tree answers -- a sample with no treatment is a tip like any other.
 
     Replaces the row for this selection and leaves every other selection's alone: two readers
     looking at different ALEs are looking at two rows, not fighting over one.
@@ -124,14 +126,16 @@ def rebuild_phylogeny(experiment_id, include_mixed=True, population_names=None):
     if population_names is None:
         population_names = [entry["label"] for entry in selection.available_populations(experiment_id)]
 
-    built = build_tree(experiment_id, include_mixed, population_names)
-    key = selection.selection_key(population_names, include_mixed)
+    treatments = list(treatments or [])
+    built = build_tree(experiment_id, include_mixed, population_names, treatments)
+    key = selection.selection_key(population_names, include_mixed, treatments)
 
     PhylogeneticTree.objects.filter(experiment=experiment, selection_key=key).delete()
     tree = PhylogeneticTree.objects.create(
         experiment=experiment,
         ale_ids=list(population_names),
         include_mixed=include_mixed,
+        treatments=treatments,
         selection_key=key,
         newick=built["newick"],
         parsimony_score=built["parsimony_score"],
@@ -198,7 +202,7 @@ def ensure_current(experiment_id):
     ensure_fresh(REBUILD_NAME, experiment_id)
 
 
-def get_tree(experiment_id, population_names, include_mixed):
+def get_tree(experiment_id, population_names, include_mixed, treatments=()):
     """The cached tree for exactly this question, or None.
 
     Deliberately does not build on demand: a tree is inferred when somebody asks for one, and a
@@ -207,7 +211,8 @@ def get_tree(experiment_id, population_names, include_mixed):
     """
     return PhylogeneticTree.objects.filter(
         experiment_id=experiment_id,
-        selection_key=selection.selection_key(population_names, include_mixed)).first()
+        selection_key=selection.selection_key(population_names, include_mixed,
+                                              treatments)).first()
 
 
 def branch_mutation_queryset(tree, node):
