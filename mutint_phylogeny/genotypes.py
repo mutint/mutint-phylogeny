@@ -38,8 +38,8 @@ from mutint_import.reference import parse_fasta
 from mutint_experiment.ancestor import exclude_ancestor_samples
 from mutint_experiment.ordering import sample_order
 from mutint_sample.util import calls_for_samples
-from mutint_sample.models import (Mutation, Sample,
-                              UncalledRegion)
+from mutint_sample.merged_calls import samples_with_results, uncalled_regions
+from mutint_sample.models import Mutation, Sample
 
 from mutint_phylogeny import parsimony
 from mutint_experiment import paths
@@ -96,7 +96,8 @@ def _reference_sequences(experiment_id):
 
 
 def _missing_coverage(sample_ids):
-    """``{sample_id: [(seq_id, start, end), ...]}``.
+    """``{sample_id: [(seq_id, start, end), ...]}``, as the breseq run that counts reported
+    them: a position another caller did not call is not a position it could not have.
 
     The cast that stood here is gone with the columns that needed it: `start` and `end` were
     `CharField`s, so every reader had to `int()` them before comparing, and one that forgot
@@ -105,7 +106,7 @@ def _missing_coverage(sample_ids):
     one the database would make.
     """
     regions = {}
-    rows = UncalledRegion.objects.filter(sample_id__in=sample_ids).values_list(
+    rows = uncalled_regions(sample_ids).values_list(
         "sample_id", "seq_id", "start", "end")
     for sample_id, seq_id, start, end in rows:
         regions.setdefault(sample_id, []).append((seq_id, start, end))
@@ -154,7 +155,12 @@ def get_samples(experiment_id, include_mixed=True, population_names=None, treatm
     # synthetic root below -- and parsimony would be handed two indistinguishable taxa to hang
     # off an arbitrary zero-length branch.
     queryset = exclude_ancestor_samples(queryset, experiment_id)
-    return list(queryset)
+    samples = list(queryset)
+
+    # Nor is a sample nobody's results are held for: it is unknown, and a row of ancestral
+    # states would place it at the root as if it had been found to carry nothing.
+    known = samples_with_results([sample.id for sample in samples])
+    return [sample for sample in samples if sample.id in known]
 
 
 def build_matrix(experiment_id, include_mixed=True, population_names=None, treatments=None):

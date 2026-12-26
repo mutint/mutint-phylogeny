@@ -10,7 +10,8 @@ from django.test import TestCase, override_settings
 
 from mutint_common.store import REFERENCE_FASTA, ensure_dir, experiment_reference_dir
 from mutint_experiment.models import Experiment, Population
-from mutint_sample.models import (Mutation, MutationCall, Sample,
+from mutint_sample.tests.second_caller import SecondCallerMixin
+from mutint_sample.models import (CallSet, Mutation, MutationCall, Sample,
                               UncalledRegion)
 
 from mutint_phylogeny import genotypes, parsimony
@@ -30,8 +31,10 @@ class MatrixTestCase(TestCase):
     # ---- helpers -------------------------------------------------------
 
     def _sample(self, time_point, label=1, is_mixed=False):
-        return Sample.objects.create(
-            population=self.ale, time_point=1, name=label, is_clonal=not is_mixed)
+        sample = Sample.objects.create(
+            population=self.ale, time_point=time_point, name=label, is_clonal=not is_mixed)
+        CallSet.objects.create(sample=sample, name="breseq", caller="breseq")
+        return sample
 
     def _mutation(self, position, new_seq="T", mutation_type="SNP", gene="geneA",
                   feature_length=None):
@@ -336,3 +339,38 @@ class DisplayNameSanitisingTestCase(TestCase):
         """Two samples really can share a description, and a Newick file with two identical
         tip names is not readable as either."""
         self.assertEqual(["a_b", "S2"], self.names("a / b", "a ( b"))
+
+
+class SeveralCallersTestCase(SecondCallerMixin, TestCase):
+    _sample, _mutation, _observe = (MatrixTestCase._sample, MatrixTestCase._mutation,
+                                    MatrixTestCase._observe)
+
+    def setUp(self):
+        MatrixTestCase.setUp(self)
+        first, second = self._sample(1, label="a"), self._sample(1, label="b")
+        shared = self._mutation(3)
+        self._observe(first, shared)
+        self._observe(second, shared)
+        self._observe(first, self._mutation(5))
+
+    def answers(self):
+        return genotypes.build_matrix(self.experiment.id)
+
+    def test_a_sample_nobody_was_run_on_is_not_a_tip(self):
+        """Its caller's results were deleted. It is unknown, not a sample with no mutations;
+        one a caller was run on and found nothing in is a tip."""
+        sample = Sample.objects.first()
+        CallSet.objects.filter(sample=sample).delete()
+        sample.mutationcall_set.all().delete()
+        self.assertNotIn(sample.id, genotypes.build_matrix(self.experiment.id)["sample_ids"].values())
+        CallSet.objects.create(sample=sample, name="gatk", caller="gatk")
+        self.assertIn(sample.id, genotypes.build_matrix(self.experiment.id)["sample_ids"].values())
+
+    def test_only_the_run_that_counts_says_what_was_uncovered(self):
+        before = genotypes.build_matrix(self.experiment.id)["states"]
+        sample = Sample.objects.first()
+        CallSet.objects.create(sample=sample, name="second", caller="breseq", is_primary=False)
+        for mutation in Mutation.objects.filter(experiment=self.experiment):
+            UncalledRegion.objects.create(sample=sample, seq_id=mutation.seq_id, start=1,
+                                          end=10 ** 7, source="second")
+        self.assertEqual(before, genotypes.build_matrix(self.experiment.id)["states"])

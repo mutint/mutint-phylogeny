@@ -10,6 +10,7 @@ from mutint_common.logger import join_extras, user_extra
 from mutint_common.util import get_user_context
 from mutint_experiment.models import Experiment
 from mutint_sample.breseq_report import build_rows
+from mutint_sample.merged_calls import primary_calls
 from mutint_sample.models import MutationCall
 
 from mutint_phylogeny import genotypes, selection, util
@@ -183,10 +184,10 @@ def branch(request, nodes):
     # mutation, not of the call.
     calls = []
     seen = set()
-    queryset = MutationCall.objects.filter(
+    queryset = primary_calls(MutationCall.objects.filter(
         mutation_id__in=mutation_ids,
         mutation__experiment_id=experiment.id,
-    ).select_related("mutation").order_by(
+    )).select_related("mutation").order_by(
         "mutation__seq_id", "mutation__start_position", "id")
     for call in queryset:
         if call.mutation_id in seen:
