@@ -909,6 +909,9 @@
                                     "http://www.w3.org/2000/svg", "rect");
                                 square.setAttribute("class", "phylo-tip");
                                 group.insertBefore(square, group.firstChild);
+                                if (entry.accession) {
+                                    element.append("title").text(entry.label + " " + entry.accession);
+                                }
                             }
                             square.setAttribute("width", TIP_SIZE);
                             square.setAttribute("height", TIP_SIZE);

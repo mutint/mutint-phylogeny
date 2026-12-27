@@ -8,10 +8,11 @@ from django.template import loader
 import mutint_sample.views.common
 from mutint_common.logger import join_extras, user_extra
 from mutint_common.util import get_user_context
+from mutint_experiment import accessions
 from mutint_experiment.models import Experiment
 from mutint_sample.breseq_report import build_rows
 from mutint_sample.merged_calls import counting_calls
-from mutint_sample.models import MutationCall
+from mutint_sample.models import MutationCall, Sample
 
 from mutint_phylogeny import genotypes, selection, util
 
@@ -99,10 +100,7 @@ def phylogeny(request):
                 branch_labels[name] = len(ids)
 
         context.update({
-            "experiment_id": experiment_id,
-            "experiment_name": experiment.name,
-            "project_name": experiment.project.name,
-            "project_id": experiment.project.id,
+            **experiment.experiment_context(),
             "title": "%s Phylogeny" % experiment.name,
             "template_header": "Phylogeny",
             "tree": tree,
@@ -130,7 +128,7 @@ def phylogeny(request):
             # every lookup into it came up undefined -- which is why the per-branch mutation
             # count never reached its tooltip.
             "branch_counts": branch_labels,
-            "taxon_key": tree.taxon_key if tree else {},
+            "taxon_key": _with_accessions(tree.taxon_key) if tree else {},
             "include_mixed": include_mixed,
         })
         template = loader.get_template("phylogeny/tree.html")
@@ -138,6 +136,18 @@ def phylogeny(request):
     except Exception as exception:
         logger.exception("phylogeny broke", extra=user_extra(request))
         return _error(request, context, str(exception))
+
+
+def _with_accessions(taxon_key):
+    """The stored key with each sample's permanent number, for its tip's tooltip. Read now
+    rather than stored: a tree may be older than the numbers."""
+    taxon_key = taxon_key or {}
+    if not accessions.enabled():
+        return taxon_key
+    numbers = dict(Sample.objects.filter(pk__in=[entry.get("sample_id") for entry in taxon_key.values()])
+                   .values_list("pk", "accession"))
+    return {name: dict(entry, accession=numbers.get(entry.get("sample_id")) or "")
+            for name, entry in taxon_key.items()}
 
 
 def branch(request, nodes):
