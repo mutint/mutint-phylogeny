@@ -1,10 +1,11 @@
 from django.urls import re_path
+from mutint_common.guard_registry import costly
 
 import mutint_phylogeny.views
 
 
 urlpatterns = [
-    re_path(r'^$', mutint_phylogeny.views.phylogeny, name='phylogeny'),
+    re_path(r'^$', costly(mutint_phylogeny.views.phylogeny), name='phylogeny'),
     # A comma-separated list of node names, because branches are selected in sets now. Commas
     # are safe as the separator by construction: `genotypes._NEWICK_UNSAFE` includes one, so a
     # name that reaches here has had any comma replaced, and internal nodes are n1, n2, ...
@@ -19,6 +20,6 @@ urlpatterns = [
     # anything but "/" is safe here.
     re_path(r'^branch/(?P<nodes>[^/]+)$', mutint_phylogeny.views.branch,
             name='phylogeny_branch'),
-    re_path(r'^download/(?P<what>genotypes|fasta|tree|key)$', mutint_phylogeny.views.download,
+    re_path(r'^download/(?P<what>genotypes|fasta|tree|key)$', costly('download')(mutint_phylogeny.views.download),
             name='phylogeny_download'),
 ]
